@@ -43,7 +43,7 @@ export default function ContributionList() {
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    document.title = "Contributions — Pearl Hijja Admin";
+    document.title = "Contributions — Pearl Admin";
     void fetchContributions();
   }, []);
 

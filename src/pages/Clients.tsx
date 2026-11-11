@@ -106,7 +106,7 @@ export default function Clients() {
   });
 
   useEffect(() => {
-    document.title = "Clients — Pearl Hijja Admin";
+    document.title = "Clients — Pearl Admin";
 
     const storedPrefill = localStorage.getItem('clients.prefill');
     if (storedPrefill) {

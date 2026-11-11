@@ -115,7 +115,7 @@ export default function Landing() {
     return savedTab && isLandingTab(savedTab) ? savedTab : "overview";
   });
   const [visitedTabs, setVisitedTabs] = useState<LandingTab[]>(() => [tab]);
-  useEffect(() => { document.title = "Landing Page — Pearl Hijja Admin"; }, []);
+  useEffect(() => { document.title = "Landing Page — Pearl Admin"; }, []);
   useEffect(() => { localStorage.setItem("landing.tab", tab); }, [tab]);
 
   const handleTabChange = (value: string) => {

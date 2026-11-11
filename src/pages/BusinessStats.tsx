@@ -46,7 +46,7 @@ interface Expenditure {
 }
 
 export default function BusinessStats() {
-  useEffect(() => { document.title = "Business Stats — Pearl Hijja Admin"; }, []);
+  useEffect(() => { document.title = "Cash Flow — Pearl Admin"; }, []);
   const { toast } = useToast();
   const [loadingError, setLoadingError] = useState<string | null>(null);
   const [showIncomeList, setShowIncomeList] = useState(false);
@@ -562,7 +562,7 @@ export default function BusinessStats() {
 
   if (loading) {
     return (
-      <AdminLayout title="Business Stats" description="Track income, expenditure, and performance indicators">
+      <AdminLayout title="Cash Flow" description="Track income, expenditure, and performance indicators">
         <div className="flex items-center justify-center h-64">
           <div className="flex flex-col items-center gap-4">
             <div className="h-12 w-12 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
@@ -574,7 +574,7 @@ export default function BusinessStats() {
   }
 
   return (
-    <AdminLayout title="Business Stats" description="Track income, expenditure, and performance indicators">
+    <AdminLayout title="Cash Flow" description="Track income, expenditure, and performance indicators">
       {/* Error State */}
       {loadingError && (
         <Card className="mb-6 border-red-200 bg-red-50 dark:bg-red-900/10 dark:border-red-800">

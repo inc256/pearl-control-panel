@@ -37,7 +37,7 @@ export default function Auth() {
   const [rememberMe, setRememberMe] = useState(true);
 
   useEffect(() => {
-    document.title = "Sign in — Pearl Hijja Admin";
+    document.title = "Sign in — Pearl Admin";
   }, []);
 
   if (status === "authenticated" && user) return <Navigate to="/" replace />;

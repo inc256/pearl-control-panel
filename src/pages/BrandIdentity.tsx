@@ -38,7 +38,7 @@ export default function BrandIdentity() {
   const update = <K extends keyof Identity>(key: K, value: Identity[K]) => setIdentity(current => ({ ...current, [key]: value }));
 
   useEffect(() => {
-    document.title = "Brand Identity — Pearl Hijja Admin";
+    document.title = "Brand Identity — Pearl Admin";
     void (async () => {
       const { data, error } = await (supabase as any).from("brand_identity").select("*").eq("id", 1).maybeSingle();
       if (error) toast({ title: "Unable to load brand identity", description: error.message, variant: "destructive" });

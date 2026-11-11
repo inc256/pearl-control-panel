@@ -1,12 +1,13 @@
-const CACHE_VERSION = 'v2'; // bump this string on every deploy that needs a hard cache bust
+const CACHE_VERSION = 'v3'; // bump this string on every deploy that needs a hard cache bust
 const CACHE_NAME = `pearl-pwa-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icons/icon-192.jpg',
-  '/icons/icon-512.jpg'
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/pearl-admin-mark.png'
 ];
 
 const DEV_ONLY_PATH_PREFIXES = ['/src/', '/node_modules/', '/@vite/', '/@fs/'];

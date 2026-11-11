@@ -212,13 +212,12 @@ export default function BusinessSummary() {
   const canViewDetailedBusinessSummary = roles.some((role) => ["developer", "secretary", "admin", "business"].includes(role));
 
   useEffect(() => {
-    document.title = "Business Summary — Pearl Hijja Admin";
+    document.title = "Business Summary — Pearl Admin";
   }, []);
 
   const [stats, setStats] = useState<Stats>(() => normalizeBusinessSummaryStats());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [selectedPackageName, setSelectedPackageName] = useState<string | null>(null);
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
   const [selectedMonthTab, setSelectedMonthTab] = useState<"income" | "expenditure">("income");
@@ -228,7 +227,6 @@ export default function BusinessSummary() {
     if (cachedStats) {
       const normalizedCachedStats = normalizeBusinessSummaryStats(cachedStats);
       setStats(normalizedCachedStats);
-      setLastUpdated(new Date());
       setLoading(false);
       return;
     }
@@ -485,7 +483,6 @@ export default function BusinessSummary() {
       const normalizedNextStats = normalizeBusinessSummaryStats(nextStats);
       writeSessionCache(SUMMARY_CACHE_KEY, normalizedNextStats);
       setStats(normalizedNextStats);
-      setLastUpdated(new Date());
     } catch (err: any) {
       console.error('Error fetching stats:', err);
       setError(err.message || 'Failed to load business summary');
@@ -782,23 +779,6 @@ export default function BusinessSummary() {
   return (
     <AdminLayout title="Business Summary" description="Overall business performance at a glance">
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-8">
-        <section className="rounded-2xl border border-primary/10 bg-gradient-to-r from-primary/10 via-card to-card px-5 py-5 shadow-sm sm:px-7 sm:py-6">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Pearl Hijja workspace</p>
-              <h2 className="mt-2 text-2xl font-semibold text-foreground sm:text-3xl">Your operations, in clear view</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Clients, pilgrimage bookings, collections, and package progress brought together in one place.
-              </p>
-            </div>
-            {lastUpdated && (
-              <p className="text-xs text-muted-foreground">
-                Updated {lastUpdated.toLocaleTimeString('en-UG', { hour: 'numeric', minute: '2-digit' })}
-              </p>
-            )}
-          </div>
-        </section>
-
         <section className="order-1">
           <div className="mb-4 flex items-center gap-3">
             <span className="h-7 w-1 rounded-full bg-primary" />

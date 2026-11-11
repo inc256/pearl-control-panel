@@ -13,17 +13,17 @@ import {
 import type { AppRole, NavigationConfig, SidebarItem } from "@/types/roles";
 
 export const SIDEBAR_ITEMS: SidebarItem[] = [
-  { title: "Business Summary", route: "/business-summary", icon: PieChart, requiredRoles: ["developer", "admin", "business", "secretary", "media", "tech"] },
-  { title: "Business Stats", route: "/business-statscan", icon: BarChart3, requiredRoles: ["developer", "secretary"] },
+  { title: "Business", route: "/business-summary", icon: PieChart, requiredRoles: ["developer", "admin", "business", "secretary", "media", "tech"] },
+  { title: "Cash Flow", route: "/business-statscan", icon: BarChart3, requiredRoles: ["developer", "secretary"] },
   { title: "Bookings", route: "/bookings", icon: ClipboardList, requiredRoles: ["developer", "secretary"] },
   { title: "Clients", route: "/clients", icon: Users, requiredRoles: ["developer", "secretary", "admin"] },
   { title: "Payments", route: "/payments", icon: CreditCard, requiredRoles: ["developer", "secretary"] },
   { title: "Contributions", route: "/contributions", icon: LayoutDashboard, requiredRoles: ["developer", "secretary"] },
-  { title: "Contribution List", route: "/contributionlist", icon: ClipboardList, requiredRoles: ["developer", "secretary", "admin", "business", "media", "tech"] },
+  { title: "Shareholders", route: "/contributionlist", icon: ClipboardList, requiredRoles: ["developer", "secretary", "admin", "business", "media", "tech"] },
   { title: "Roles", route: "/roles", icon: UserCog, requiredRoles: ["developer", "secretary"] },
-  { title: "Document Processing", route: "/document-processing", icon: NotebookPen, requiredRoles: ["developer", "admin", "secretary", "business"] },
-  { title: "Brand Identity", route: "/brand-identity", icon: Palette, requiredRoles: ["developer", "media", "tech"] },
-  { title: "Landing Page", route: "/landing", icon: FileText, requiredRoles: ["developer", "media", "tech"] },
+  { title: "Documents", route: "/document-processing", icon: NotebookPen, requiredRoles: ["developer", "admin", "secretary", "business"] },
+  { title: "Brand", route: "/brand-identity", icon: Palette, requiredRoles: ["developer", "media", "tech"] },
+  { title: "Website", route: "/landing", icon: FileText, requiredRoles: ["developer", "media", "tech"] },
 ];
 
 const ROLE_DEFINITIONS: Record<AppRole, { label: string; description: string; canManageRoles: boolean; allowedRoutes: string[]; defaultRoute: string }> = {
@@ -36,35 +36,35 @@ const ROLE_DEFINITIONS: Record<AppRole, { label: string; description: string; ca
   },
   secretary: {
     label: "Secretary",
-    description: "Business Stats, Bookings, Clients, Payments, Contributions, Contribution List",
+    description: "Cash Flow, Bookings, Clients, Payments, Contributions, Shareholders",
     canManageRoles: true,
     allowedRoutes: ["/", "/business-summary", "/business-statscan", "/bookings", "/clients", "/payments", "/contributions", "/contributionlist", "/roles", "/document-processing"],
     defaultRoute: "/business-summary",
   },
   admin: {
     label: "Admin",
-    description: "Business Summary, Clients, Contribution List",
+    description: "Business, Clients, Shareholders",
     canManageRoles: false,
     allowedRoutes: ["/", "/business-summary", "/clients", "/contributionlist", "/document-processing"],
     defaultRoute: "/business-summary",
   },
   media: {
     label: "Media",
-    description: "Business Summary, Landing Page and Contribution List",
+    description: "Business, Website and Shareholders",
     canManageRoles: false,
     allowedRoutes: ["/", "/business-summary", "/brand-identity", "/landing", "/landing/packages/new", "/landing/packages", "/contributionlist"],
     defaultRoute: "/business-summary",
   },
   business: {
     label: "Business",
-    description: "Business Summary and Contribution List",
+    description: "Business and Shareholders",
     canManageRoles: false,
     allowedRoutes: ["/", "/business-summary", "/contributionlist", "/document-processing"],
     defaultRoute: "/business-summary",
   },
   tech: {
     label: "Tech",
-    description: "Business Summary, Contribution List and Landing access",
+    description: "Business, Shareholders and Website access",
     canManageRoles: false,
     allowedRoutes: ["/", "/business-summary", "/brand-identity", "/landing", "/landing/packages/new", "/landing/packages", "/contributionlist"],
     defaultRoute: "/business-summary",

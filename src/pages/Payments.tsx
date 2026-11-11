@@ -102,7 +102,7 @@ export default function Payments() {
   });
 
   useEffect(() => {
-    document.title = "Payments — Pearl Hijja Admin";
+    document.title = "Payments — Pearl Admin";
     fetchData();
   }, []);
 

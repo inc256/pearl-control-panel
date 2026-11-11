@@ -144,7 +144,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
   });
 
   useEffect(() => {
-    document.title = `${pageTitle} — Pearl Hijja Admin`;
+    document.title = `${pageTitle} — Pearl Admin`;
     fetchData();
   }, [pageTitle]);
 

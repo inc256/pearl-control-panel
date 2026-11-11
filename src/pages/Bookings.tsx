@@ -62,7 +62,7 @@ export default function Bookings() {
   const [expandedBooking, setExpandedBooking] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = "Bookings — Pearl Hijja Admin";
+    document.title = "Bookings — Pearl Admin";
     loadData();
   }, []);
 

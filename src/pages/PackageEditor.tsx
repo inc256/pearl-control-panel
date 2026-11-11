@@ -56,7 +56,7 @@ export default function PackageEditor() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    document.title = (isNew ? "New package" : "Edit package") + " — Pearl Hijja Admin";
+    document.title = (isNew ? "New package" : "Edit package") + " — Pearl Admin";
     if (isNew) return;
     supabase.from("packages").select("*").eq("id", id!).maybeSingle().then(({ data, error }) => {
       if (error) toast.error(error.message);

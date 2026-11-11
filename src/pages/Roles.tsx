@@ -38,7 +38,7 @@ export default function Roles() {
   const { toast } = useToast();
 
   useEffect(() => {
-    document.title = "Roles — Pearl Hijja Admin";
+    document.title = "Roles — Pearl Admin";
   }, []);
 
   const fetchData = useCallback(async () => {

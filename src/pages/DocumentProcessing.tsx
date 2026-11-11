@@ -157,7 +157,7 @@ export default function DocumentProcessing() {
   }, [toast]);
 
   useEffect(() => {
-    document.title = "Document Processing — Pearl Hijja Admin";
+    document.title = "Document Processing — Pearl Admin";
     fetchDocuments();
   }, [fetchDocuments]);
 
