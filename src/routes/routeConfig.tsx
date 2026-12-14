@@ -14,7 +14,9 @@ const Payments = lazy(() => import("@/pages/Payments"));
 const ContributionList = lazy(() => import("@/pages/ContributionList"));
 const Contributions = lazy(() => import("@/pages/Contributions"));
 const DocumentProcessing = lazy(() => import("@/pages/DocumentProcessing"));
+const LegalDocuments = lazy(() => import("@/pages/LegalDocuments"));
 const BrandIdentity = lazy(() => import("@/pages/BrandIdentity"));
+const GraphicsTemplates = lazy(() => import("@/pages/GraphicsTemplates"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 
 import AuthLayout from "@/layouts/AuthLayout";
@@ -109,8 +111,16 @@ export const routeConfig: AppRouteConfig[] = [
     element: withProtectedRoute(<DocumentProcessing />),
   },
   {
+    path: "/legal-documents",
+    element: withProtectedRoute(<LegalDocuments />),
+  },
+  {
     path: "/brand-identity",
     element: withProtectedRoute(<BrandIdentity />),
+  },
+  {
+    path: "/graphics-templates",
+    element: withProtectedRoute(<GraphicsTemplates />),
   },
   {
     path: "*",

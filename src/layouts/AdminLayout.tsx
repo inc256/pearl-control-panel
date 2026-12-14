@@ -57,12 +57,12 @@ export default function AdminLayout({ children, title, description }: AdminLayou
   const sidebarContent = (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-5">
-        <div className="grid h-9 w-9 place-items-center rounded-md bg-primary text-primary-foreground">
+        <div className="grid h-9 w-9 place-items-center rounded-md border border-white/15 bg-white/10 text-white">
           <img src="/pearl-admin-mark.png" alt="" className="h-8 w-8 object-contain" />
         </div>
         <div className="leading-tight">
-          <p className="text-sm font-semibold">Pearl Admin</p>
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Admin Panel</p>
+          <p className="text-sm font-semibold text-white">Pearl Admin</p>
+          <p className="text-[10px] uppercase tracking-wider text-white/65">Admin Panel</p>
         </div>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -78,8 +78,8 @@ export default function AdminLayout({ children, title, description }: AdminLayou
                 cn(
                   "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
                   isActive
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+                    ? "bg-white/15 text-white shadow-sm"
+                    : "text-white/80 hover:bg-white/10 hover:text-white"
                 )
               }
             >
@@ -90,8 +90,13 @@ export default function AdminLayout({ children, title, description }: AdminLayou
         })}
       </nav>
       <div className="space-y-2 border-t border-sidebar-border p-3">
-        <div className="truncate px-2 text-xs text-muted-foreground">{user?.email}</div>
-        <Button variant="outline" size="sm" className="w-full justify-start gap-2" onClick={handleSignOut}>
+        <div className="truncate px-2 text-xs text-white/65">{user?.email}</div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-start gap-2 border-white/25 bg-white/5 text-white hover:bg-white/15 hover:text-white"
+          onClick={handleSignOut}
+        >
           <LogOut className="h-4 w-4" /> Sign out
         </Button>
       </div>
@@ -115,10 +120,10 @@ export default function AdminLayout({ children, title, description }: AdminLayou
 
       {/* Main content - with padding to account for fixed sidebar */}
       <div className="flex min-h-screen w-full flex-1 flex-col md:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-white/10 bg-[#5C0120] px-4 text-white shadow-sm md:px-8">
           {showMobileSidebar && (
             <button
-              className="-ml-2 rounded-md p-2 hover:bg-muted md:hidden"
+              className="-ml-2 rounded-md p-2 text-white/90 transition-colors hover:bg-white/10 hover:text-white md:hidden"
               onClick={() => setOpen((value) => !value)}
               aria-label="Menu"
             >
@@ -127,7 +132,7 @@ export default function AdminLayout({ children, title, description }: AdminLayou
           )}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold md:text-lg">{title}</h1>
-            {description && <p className="hidden truncate text-xs text-muted-foreground sm:block">{description}</p>}
+            {description && <p className="hidden truncate text-xs text-white/70 sm:block">{description}</p>}
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -135,7 +140,7 @@ export default function AdminLayout({ children, title, description }: AdminLayou
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="ml-auto h-9 w-9 shrink-0 rounded-full"
+                className="ml-auto h-9 w-9 shrink-0 rounded-full text-white hover:bg-white/10 hover:text-white"
                 aria-label="Choose color theme"
                 title="Choose color theme"
               >
@@ -166,44 +171,30 @@ export default function AdminLayout({ children, title, description }: AdminLayou
             </DropdownMenuContent>
           </DropdownMenu>
         </header>
-        <main className="flex-1 p-4 pb-24 md:p-8">{children}</main>
+        <main className="flex-1 p-4 pb-32 md:p-8">{children}</main>
       </div>
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-background/95 px-1 pt-2 shadow-[0_-1px_8px_hsl(var(--foreground)/0.06)] backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="mobile-bottom-nav md:hidden"
         aria-label="Main navigation"
       >
-        {bottomNav.map((item) => {
-          const Icon = iconOverrides[item.route] ?? item.icon;
-          const label = item.route === "/business-summary" ? "Summary" : item.title;
-          return (
-            <NavLink
-              key={item.route}
-              to={item.route}
-              end={item.end}
-              aria-label={item.title}
-              className={({ isActive }) =>
-                cn(
-                  "flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 pb-2 text-[11px] font-medium leading-none transition-colors",
-                  isActive ? "text-primary" : "text-muted-foreground"
-                )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={cn(
-                      "flex h-8 w-12 items-center justify-center rounded-full transition-colors",
-                      isActive ? "bg-accent text-primary" : "text-muted-foreground"
-                    )}
-                  >
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span className="max-w-full truncate">{label}</span>
-                </>
-              )}
-            </NavLink>
-          );
-        })}
+        <div className="mobile-bottom-nav-glass">
+          {bottomNav.map((item) => {
+            const Icon = iconOverrides[item.route] ?? item.icon;
+            const label = item.route === "/business-summary" ? "Summary" : item.title;
+            return (
+              <NavLink
+                key={item.route}
+                to={item.route}
+                end={item.end}
+                aria-label={item.title}
+                className={({ isActive }) => cn("mobile-bottom-nav-item", isActive && "active")}
+              >
+                <Icon aria-hidden="true" />
+                <span className="mobile-bottom-nav-label">{label}</span>
+              </NavLink>
+            );
+          })}
+        </div>
       </nav>
     </div>
   );

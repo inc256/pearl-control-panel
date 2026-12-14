@@ -10,6 +10,13 @@ const SYNC_CHANNEL = "rbac-sync";
 const SYNC_STORAGE_KEY = "rbac:last-updated";
 const REMEMBER_ME_KEY = "remember_me";
 
+class UnauthorizedRoleQueryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnauthorizedRoleQueryError";
+  }
+}
+
 const normalizeAuthRoles = (value: AppRole[] | AppRole | string | null | undefined): AppRole[] => {
   if (!value) {
     return [];
@@ -18,13 +25,40 @@ const normalizeAuthRoles = (value: AppRole[] | AppRole | string | null | undefin
   return (Array.isArray(value) ? value : [value]).filter(Boolean) as AppRole[];
 };
 
-async function fetchUserRoles(userId: string): Promise<AppRole[]> {
-  const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId);
-  if (error || !data) {
-    return [];
+async function fetchUserRoles(userId: string): Promise<{ roles: AppRole[]; session: Session | null }> {
+  let result = await supabase.from("user_roles").select("role").eq("user_id", userId);
+  let refreshedSession: Session | null = null;
+
+  if (result.status === 401) {
+    const refreshResult = await supabase.auth.refreshSession();
+    if (
+      refreshResult.error ||
+      !refreshResult.data.session ||
+      refreshResult.data.session.user.id !== userId
+    ) {
+      throw new UnauthorizedRoleQueryError(
+        refreshResult.error?.message ?? result.error?.message ?? "The session could not be verified.",
+      );
+    }
+
+    refreshedSession = refreshResult.data.session;
+    result = await supabase.from("user_roles").select("role").eq("user_id", userId);
   }
 
-  return normalizeRoles(data.map((item) => item.role));
+  if (result.status === 401) {
+    throw new UnauthorizedRoleQueryError(result.error?.message ?? "The session could not be verified.");
+  }
+  if (result.error) {
+    throw result.error;
+  }
+  if (!result.data) {
+    throw new Error("The user roles query returned no data.");
+  }
+
+  return {
+    roles: normalizeRoles(result.data.map((item) => item.role)),
+    session: refreshedSession,
+  };
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
@@ -41,7 +75,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
+  const userIdRef = useRef<string | null>(null);
   const status: "loading" | "authenticated" | "unauthenticated" = isLoading ? "loading" : user ? "authenticated" : "unauthenticated";
+
+  const clearInvalidSession = useCallback(async () => {
+    try {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+      if (signOutError) {
+        console.error("Failed to clear the invalid local session:", signOutError);
+      }
+    } catch (signOutError) {
+      console.error("Failed to clear the invalid local session:", signOutError);
+    }
+
+    userIdRef.current = null;
+    setUser(null);
+    setSession(null);
+    setRoles([]);
+    setError("Your session could not be verified. Please sign in again.");
+  }, []);
 
   // `background` = true means "don't touch isLoading, this is a silent revalidation"
   const load = useCallback(async (background = false) => {
@@ -74,6 +126,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             // ignore — session may already be cleared
           }
         }
+        userIdRef.current = null;
         setUser(null);
         setRoles([]);
         setSession(null);
@@ -81,18 +134,27 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
 
       const sessionUser = { ...data.session.user, roles: [] as AppRole[] } as User;
+      userIdRef.current = data.session.user.id;
       setUser(sessionUser);
       setSession(data.session);
 
       try {
-        const fetchedRoles = await fetchUserRoles(data.session.user.id);
+        const roleResult = await fetchUserRoles(data.session.user.id);
         if (!mountedRef.current || requestIdRef.current !== requestId) return;
-        setRoles(fetchedRoles);
-        setUser({ ...data.session.user, roles: fetchedRoles } as User);
+        const activeSession = roleResult.session ?? data.session;
+        setSession(activeSession);
+        setRoles(roleResult.roles);
+        setUser({ ...activeSession.user, roles: roleResult.roles } as User);
       } catch (roleError) {
         console.error("Failed to fetch user roles:", roleError);
+        if (!mountedRef.current || requestIdRef.current !== requestId) return;
+        if (roleError instanceof UnauthorizedRoleQueryError) {
+          await clearInvalidSession();
+          return;
+        }
         setRoles([]);
         setUser({ ...data.session.user, roles: [] as AppRole[] } as User);
+        setError(roleError instanceof Error ? roleError.message : "Failed to load user roles.");
       }
 
       try {
@@ -104,6 +166,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } catch (unexpectedError) {
       if (!mountedRef.current || requestIdRef.current !== requestId) return;
       console.error("Failed to load session:", unexpectedError);
+      userIdRef.current = null;
       setUser(null);
       setSession(null);
       setRoles([]);
@@ -118,21 +181,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setIsInitialized(true);
       }
     }
-  }, []);
+  }, [clearInvalidSession]);
 
-  // 🔹 Auth state listener — only do a BLOCKING load for events that
-  // actually change who's signed in. TOKEN_REFRESHED fires silently on
-  // every tab refocus and must not unmount the app.
+  // Only block the UI while the signed-in identity is changing.
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event: AuthChangeEvent) => {
+    const { data } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, nextSession) => {
       // The first INITIAL_SESSION event is handled by the explicit initial load below.
       // Loading it again can race the blocking request and leave isLoading stuck.
       if (event === "INITIAL_SESSION") {
         return;
       }
 
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
+      if (event === "SIGNED_OUT") {
         load(false);
+      } else if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+        // Supabase may emit SIGNED_IN on tab restore, even for the same user.
+        const isSameUser = nextSession?.user.id === userIdRef.current;
+        load(isSameUser);
       }
     });
 
@@ -178,7 +243,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setIsLoading(true);
     setError(null);
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
@@ -189,19 +254,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
       return { error: error.message };
     }
 
-    let profileResult = await (supabase as any)
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("approval_status")
       .eq("user_id", data.user.id)
       .maybeSingle();
-    if (profileResult.error) {
-      profileResult = await (supabase as any)
+    if (profileError) {
+      const { error: fallbackError } = await supabase
         .from("profiles")
         .select("user_id")
         .eq("user_id", data.user.id)
         .maybeSingle();
+      if (fallbackError) console.error("Unable to verify account approval status:", fallbackError);
     }
-    const { data: profile, error: profileError } = profileResult;
 
     if (!profileError && profile && (profile.approval_status === "pending" || profile.approval_status === "rejected")) {
       await supabase.auth.signOut();
@@ -251,6 +316,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    userIdRef.current = null;
     setUser(null);
     setSession(null);
     setRoles([]);
@@ -263,9 +329,27 @@ export function AuthProvider({ children }: AuthProviderProps) {
       return;
     }
 
-    const refreshedRoles = await fetchUserRoles(user.id);
-    setRoles(refreshedRoles);
-  }, [user]);
+    try {
+      const roleResult = await fetchUserRoles(user.id);
+      if (roleResult.session) {
+        setSession(roleResult.session);
+        setUser({ ...roleResult.session.user, roles: roleResult.roles } as User);
+      } else {
+        setUser((currentUser) => currentUser?.id === user.id
+          ? { ...currentUser, roles: roleResult.roles }
+          : currentUser);
+      }
+      setRoles(roleResult.roles);
+      setError(null);
+    } catch (roleError) {
+      console.error("Failed to refresh user roles:", roleError);
+      if (roleError instanceof UnauthorizedRoleQueryError) {
+        await clearInvalidSession();
+        return;
+      }
+      setError(roleError instanceof Error ? roleError.message : "Failed to refresh user roles.");
+    }
+  }, [clearInvalidSession, user]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -309,24 +393,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     signOut,
     refreshUser: () => load(true),
     refreshSession: () => load(true),
-    refreshRoles: async () => {
-      if (!user) {
-        setRoles([]);
-        return;
-      }
-
-      const refreshedRoles = await fetchUserRoles(user.id);
-      setRoles(refreshedRoles);
-    },
-    refreshRole: async () => {
-      if (!user) {
-        setRoles([]);
-        return;
-      }
-
-      const refreshedRoles = await fetchUserRoles(user.id);
-      setRoles(refreshedRoles);
-    },
+    refreshRoles,
+    refreshRole: refreshRoles,
     getSidebarItems: () => getSidebarItemsImpl(roles),
     hasAnyRole: (requiredRoles) => hasAnyRoleImpl(roles, requiredRoles),
     normalizeRoles: normalizeAuthRoles,

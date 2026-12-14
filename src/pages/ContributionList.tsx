@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import ProtectedPage from "@/components/layout/ProtectedPage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ResponsiveCurrency } from "@/components/ui/ResponsiveCurrency";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
@@ -27,12 +28,6 @@ type ContributionStatus = {
   label: string;
   variant: "default" | "secondary" | "destructive";
 };
-
-const formatContributionAmount = (amount: number) =>
-  `UGX ${new Intl.NumberFormat("en", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(amount)}`;
 
 export default function ContributionList() {
   const { toast } = useToast();
@@ -95,9 +90,9 @@ export default function ContributionList() {
       }, {});
 
       setRows(Object.values(grouped));
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error fetching contributions", err);
-      setError(err.message || "Failed to load contributions.");
+      setError(err instanceof Error ? err.message : "Failed to load contributions.");
     } finally {
       setLoading(false);
     }
@@ -174,7 +169,7 @@ export default function ContributionList() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-[10px] sm:text-sm font-medium text-muted-foreground truncate">Expected</p>
-                  <p className="text-sm font-semibold leading-snug tabular-nums sm:text-2xl">{formatContributionAmount(summary.total)}</p>
+                  <p className="text-sm font-semibold leading-snug tabular-nums sm:text-2xl"><ResponsiveCurrency amount={summary.total} /></p>
                 </div>
               </div>
             </CardContent>
@@ -189,7 +184,7 @@ export default function ContributionList() {
                 <div className="min-w-0">
                   <p className="text-[10px] sm:text-sm font-medium text-muted-foreground truncate">Paid</p>
                   <p className="break-words text-xs font-semibold leading-snug tabular-nums text-primary sm:text-2xl">
-                    {formatContributionAmount(summary.paid)}
+                    <ResponsiveCurrency amount={summary.paid} />
                   </p>
                 </div>
               </div>
@@ -205,7 +200,7 @@ export default function ContributionList() {
                 <div className="min-w-0">
                   <p className="truncate text-[10px] font-medium text-muted-foreground sm:text-sm">Extra</p>
                   <p className="break-words text-xs font-semibold leading-snug tabular-nums text-primary sm:text-2xl">
-                    {formatContributionAmount(summary.excess)}
+                    <ResponsiveCurrency amount={summary.excess} />
                   </p>
                 </div>
               </div>
@@ -221,7 +216,7 @@ export default function ContributionList() {
                 <div className="min-w-0">
                   <p className="text-[10px] sm:text-sm font-medium text-muted-foreground truncate">Balance</p>
                   <p className="break-words text-xs font-semibold leading-snug tabular-nums text-foreground sm:text-2xl">
-                    {formatContributionAmount(summary.balance)}
+                    <ResponsiveCurrency amount={summary.balance} />
                   </p>
                 </div>
               </div>
@@ -252,9 +247,9 @@ export default function ContributionList() {
                 />
               </div>
               <div className="flex flex-col xs:flex-row justify-between gap-1 text-[10px] sm:text-xs text-muted-foreground">
-                <span>{formatContributionAmount(summary.paid)} collected</span>
+                <span><ResponsiveCurrency amount={summary.paid} /> collected</span>
                 <span className="hidden xs:inline">•</span>
-                <span>{formatContributionAmount(summary.balance)} remaining</span>
+                <span><ResponsiveCurrency amount={summary.balance} /> remaining</span>
               </div>
             </div>
           </CardContent>
@@ -343,14 +338,14 @@ export default function ContributionList() {
                           <TableRow key={row.id} className="transition-colors hover:bg-muted/30">
                             <TableCell className="whitespace-nowrap font-medium text-sm">{row.memberName}</TableCell>
                             <TableCell className="whitespace-nowrap text-right text-sm font-medium tabular-nums">
-                              {formatContributionAmount(row.total)}
+                              <ResponsiveCurrency amount={row.total} />
                             </TableCell>
                             <TableCell className="whitespace-nowrap text-right text-sm font-medium tabular-nums text-primary">
-                              {formatContributionAmount(row.paid)}
+                              <ResponsiveCurrency amount={row.paid} />
                             </TableCell>
                             <TableCell className="whitespace-nowrap text-right text-sm tabular-nums">
                               {row.excess > 0 ? (
-                                <span className="font-medium text-primary">{formatContributionAmount(row.excess)}</span>
+                                <span className="font-medium text-primary"><ResponsiveCurrency amount={row.excess} /></span>
                               ) : (
                                 <span className="text-muted-foreground">—</span>
                               )}
@@ -358,7 +353,7 @@ export default function ContributionList() {
                             <TableCell className="whitespace-nowrap text-right tabular-nums">
                               {row.balance > 0 ? (
                                 <span className="text-sm font-medium text-muted-foreground">
-                                  {formatContributionAmount(row.balance)}
+                                  <ResponsiveCurrency amount={row.balance} />
                                 </span>
                               ) : (
                                 <span className="text-muted-foreground">—</span>
@@ -427,11 +422,11 @@ export default function ContributionList() {
                               <span className="text-muted-foreground">Balance:</span>
                               {row.balance > 0 ? (
                                 <span className="font-medium text-muted-foreground">
-                                  {formatContributionAmount(row.balance)}
+                                  <ResponsiveCurrency amount={row.balance} />
                                 </span>
                               ) : (
                                 <span className="text-muted-foreground">
-                                  {row.excess > 0 ? `Extra: ${formatContributionAmount(row.excess)}` : "Fully Paid"}
+                                  {row.excess > 0 ? <>Extra: <ResponsiveCurrency amount={row.excess} /></> : "Fully Paid"}
                                 </span>
                               )}
                             </div>
@@ -463,26 +458,26 @@ export default function ContributionList() {
                             <div className="grid grid-cols-2 gap-2 text-sm">
                               <div>
                                 <span className="text-muted-foreground">Total:</span>
-                                <span className="ml-1 font-medium tabular-nums">{formatContributionAmount(row.total)}</span>
+                                <span className="ml-1 font-medium tabular-nums"><ResponsiveCurrency amount={row.total} /></span>
                               </div>
                               <div>
                                 <span className="text-muted-foreground">Paid:</span>
                                 <span className="ml-1 break-words font-medium tabular-nums text-primary">
-                                  {formatContributionAmount(row.paid)}
+                                  <ResponsiveCurrency amount={row.paid} />
                                 </span>
                               </div>
                               {row.excess > 0 && (
                                 <div>
                                   <span className="text-muted-foreground">Extra:</span>
                                   <span className="ml-1 break-words font-medium tabular-nums text-primary">
-                                    {formatContributionAmount(row.excess)}
+                                    <ResponsiveCurrency amount={row.excess} />
                                   </span>
                                 </div>
                               )}
                               <div>
                                 <span className="text-muted-foreground">Balance:</span>
                                 <span className="ml-1 break-words font-medium tabular-nums">
-                                  {formatContributionAmount(row.balance)}
+                                  <ResponsiveCurrency amount={row.balance} />
                                 </span>
                               </div>
                               <div className="col-span-2">

@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { toast } from "sonner";
 
-export function useSiteContent<T extends Record<string, any>>(key: string, fallback: T) {
+export function useSiteContent<T extends Record<string, Json>>(key: string, fallback: T) {
   const [data, setData] = useState<T>(fallback);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -23,7 +24,7 @@ export function useSiteContent<T extends Record<string, any>>(key: string, fallb
 
   const save = useCallback(async () => {
     setSaving(true);
-    const { error } = await supabase.from("site_content").upsert({ key, data: data as any });
+    const { error } = await supabase.from("site_content").upsert({ key, data });
     setSaving(false);
     if (error) toast.error(error.message); else toast.success("Saved");
   }, [key, data]);

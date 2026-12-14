@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Trash2, ArrowLeft, Loader2, Save } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json, Tables } from "@/integrations/supabase/types";
 import { toast } from "sonner";
 
 type Accommodation = { city: "Makkah" | "Madinah" | "Aziziya" | string; hotelName: string; starRating: number; description: string };
@@ -47,6 +48,75 @@ const empty: Pkg = {
   includes: [],
 };
 
+type JsonRecord = { [key: string]: Json | undefined };
+
+const asJsonRecord = (value: Json): JsonRecord =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+
+const stringField = (record: JsonRecord, field: string): string =>
+  typeof record[field] === "string" ? record[field] : "";
+
+const parsePackage = (row: Tables<"packages">): Pkg => {
+  const flights = asJsonRecord(row.flights);
+  const transportation = asJsonRecord(row.transportation);
+  const minaArafat = asJsonRecord(row.mina_arafat);
+  const meals = asJsonRecord(row.meals);
+
+  const accommodations = Array.isArray(row.accommodations)
+    ? row.accommodations.map((value) => {
+        const accommodation = asJsonRecord(value);
+        return {
+          city: stringField(accommodation, "city"),
+          hotelName: stringField(accommodation, "hotelName"),
+          starRating: typeof accommodation.starRating === "number" ? accommodation.starRating : 0,
+          description: stringField(accommodation, "description"),
+        };
+      })
+    : [];
+  const lectures = Array.isArray(row.lectures)
+    ? row.lectures.map((value) => {
+        const lecture = asJsonRecord(value);
+        return { title: stringField(lecture, "title"), description: stringField(lecture, "description") };
+      })
+    : [];
+  const includes = Array.isArray(row.includes)
+    ? row.includes.map((value) => ({ text: stringField(asJsonRecord(value), "text") }))
+    : [];
+
+  return {
+    ...empty,
+    id: row.id.toString(),
+    name: row.name ?? "",
+    type: row.type === "hajj" ? "hajj" : "umrah",
+    price: row.price ?? 0,
+    start_date: row.start_date ?? "",
+    end_date: row.end_date ?? "",
+    flights: {
+      airline: stringField(flights, "airline"),
+      departure: stringField(flights, "departure"),
+      return: stringField(flights, "return"),
+      notes: stringField(flights, "notes"),
+    },
+    accommodations,
+    transportation: {
+      type: stringField(transportation, "type"),
+      description: stringField(transportation, "description"),
+    },
+    mina_arafat: {
+      minaTentType: stringField(minaArafat, "minaTentType"),
+      tentFeatures: stringField(minaArafat, "tentFeatures"),
+      arafatDetails: stringField(minaArafat, "arafatDetails"),
+    },
+    meals: {
+      makkah: stringField(meals, "makkah"),
+      madinah: stringField(meals, "madinah"),
+      mina: stringField(meals, "mina"),
+    },
+    lectures,
+    includes,
+  };
+};
+
 export default function PackageEditor() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -60,7 +130,7 @@ export default function PackageEditor() {
     if (isNew) return;
     supabase.from("packages").select("*").eq("id", id!).maybeSingle().then(({ data, error }) => {
       if (error) toast.error(error.message);
-      if (data) setPkg({ ...empty, ...(data as any) });
+      if (data) setPkg(parsePackage(data));
       setLoading(false);
     });
   }, [id, isNew]);
@@ -73,9 +143,9 @@ export default function PackageEditor() {
     const payload = {
       name: pkg.name, type: pkg.type, price: pkg.price,
       start_date: pkg.start_date || null, end_date: pkg.end_date || null,
-      flights: pkg.flights, accommodations: pkg.accommodations as any,
+      flights: pkg.flights, accommodations: pkg.accommodations,
       transportation: pkg.transportation, mina_arafat: pkg.mina_arafat,
-      meals: pkg.meals, lectures: pkg.lectures as any, includes: pkg.includes as any,
+      meals: pkg.meals, lectures: pkg.lectures, includes: pkg.includes,
     };
     const res = isNew
       ? await supabase.from("packages").insert(payload).select("id").single()
@@ -120,7 +190,7 @@ export default function PackageEditor() {
               <div className="md:col-span-2"><Label>Package name</Label><Input value={pkg.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Premium Umrah 14-Day" /></div>
               <div>
                 <Label>Type</Label>
-                <Select value={pkg.type} onValueChange={(v) => set("type", v as any)}>
+                <Select value={pkg.type} onValueChange={(value) => set("type", value === "hajj" ? "hajj" : "umrah")}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="umrah">Umrah</SelectItem>

@@ -1,13 +1,15 @@
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ResponsiveCurrency } from "@/components/ui/ResponsiveCurrency";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { notifyDataChanged } from "@/lib/dataCache";
@@ -39,23 +41,36 @@ import { calculateClientPackageTotal } from "@/lib/clientPricing";
 
 type Payment = Tables<'payments'>;
 type Client = Tables<'clients'>;
-type PaymentHistoryEntry = { [key: string]: Json };
+type PaymentHistoryEntry = {
+  [key: string]: Json | undefined;
+  amount?: number;
+  date?: string;
+  discount?: number;
+  notes?: string;
+};
 
-interface PaymentWithDetails extends Payment {
+type PaymentWithDetails = Omit<Payment, "payment_history"> & {
+  payment_history: PaymentHistoryEntry[];
   client_name?: string | null;
   client_app_id?: string | null;
   client_national_id?: string | null;
   client_balance?: number | null;
   package_name?: string | null;
-}
+};
 
-const getPaymentHistory = (payment: Payment): PaymentHistoryEntry[] =>
-  Array.isArray(payment.payment_history)
-    ? payment.payment_history.filter(
-        (entry): entry is PaymentHistoryEntry =>
-          typeof entry === "object" && entry !== null && !Array.isArray(entry)
-      )
-    : [];
+const getPaymentHistory = (payment: Payment): PaymentHistoryEntry[] => {
+  if (!Array.isArray(payment.payment_history)) return [];
+  return payment.payment_history.flatMap((entry) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return [];
+    return [{
+      ...entry,
+      amount: typeof entry.amount === "number" ? entry.amount : undefined,
+      date: typeof entry.date === "string" ? entry.date : undefined,
+      discount: typeof entry.discount === "number" ? entry.discount : undefined,
+      notes: typeof entry.notes === "string" ? entry.notes : undefined,
+    }];
+  });
+};
 
 const getPaymentDate = (payment: Payment): string => {
   const history = getPaymentHistory(payment);
@@ -72,12 +87,14 @@ const getPaymentNotes = (payment: Payment): string => {
 };
 
 export default function Payments() {
+  const location = useLocation();
   const [payments, setPayments] = useState<PaymentWithDetails[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<PaymentWithDetails | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCreatePaymentOpen, setIsCreatePaymentOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -101,12 +118,7 @@ export default function Payments() {
     notes: ''
   });
 
-  useEffect(() => {
-    document.title = "Payments — Pearl Admin";
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -125,6 +137,7 @@ export default function Payments() {
         const client = clientsById.get(payment.client_id);
         return {
         ...payment,
+        payment_history: getPaymentHistory(payment),
         client_name: client ? `${client.first_name} ${client.second_name || ''}`.trim() : 'Unknown client',
         client_app_id: client?.app_id || null,
         client_national_id: client?.national_id || null,
@@ -133,7 +146,7 @@ export default function Payments() {
         };
       });
       
-      setPayments(normalizedPayments as PaymentWithDetails[]);
+      setPayments(normalizedPayments);
       setClients(clientsData);
 
     } catch (error) {
@@ -142,7 +155,31 @@ export default function Payments() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (location.pathname !== "/payments") {
+      setIsCreatePaymentOpen(false);
+      setNewPayment((current) => current.client_id ? { ...current, client_id: "" } : current);
+      return;
+    }
+    document.title = "Payments — Pearl Admin";
+    void fetchData();
+  }, [fetchData, location.pathname]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        setIsCreatePaymentOpen(false);
+        setNewPayment((current) => current.client_id ? { ...current, client_id: "" } : current);
+      } else if (location.pathname === "/payments") {
+        void fetchData();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [fetchData, location.pathname]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -186,8 +223,8 @@ export default function Payments() {
       }, 0) + netAmount;
 
       const packagePrice = clientData.packages?.price || 0;
-      const discountAmount = Number((clientData as any).discount_amount || 0);
-      const additionalAmount = Number((clientData as any).additional_amount || 0);
+      const discountAmount = Number(clientData.discount_amount || 0);
+      const additionalAmount = Number(clientData.additional_amount || 0);
       const packageTotal = calculateClientPackageTotal(packagePrice, discountAmount, additionalAmount);
       const newBalance = packageTotal - totalPaidSoFar;
       const paymentDate = newPayment.date || (() => {
@@ -253,6 +290,7 @@ export default function Payments() {
         notes: ''
       });
       setError(null);
+      setIsCreatePaymentOpen(false);
       await fetchData();
       notifyDataChanged();
 
@@ -442,8 +480,11 @@ export default function Payments() {
     });
   };
 
-  const getStatusBadge = (status: any) => {
-    const statusText = status?.status || 'Pending';
+  const getStatusBadge = (status: Json) => {
+    const statusObject = typeof status === "object" && status !== null && !Array.isArray(status)
+      ? status
+      : null;
+    const statusText = typeof statusObject?.status === "string" ? statusObject.status : "Pending";
     const configs: { [key: string]: { color: string; icon: JSX.Element } } = {
       'Paid': { 
         color: 'bg-emerald-100 text-emerald-800 border-emerald-200',
@@ -497,6 +538,7 @@ export default function Payments() {
   const totalAmount = payments.reduce((sum, p) => sum + (p.total || 0), 0);
   const totalDiscount = payments.reduce((sum, p) => sum + (p.discount || 0), 0);
   const totalNet = payments.reduce((sum, p) => sum + ((p.total || 0) - (p.discount || 0)), 0);
+  const selectedClient = clients.find((client) => client.id === newPayment.client_id);
 
   if (loading) {
     return (
@@ -513,7 +555,7 @@ export default function Payments() {
 
   return (
     <AdminLayout title="Payments" description="Track payments, installment schedules, and balances">
-      {error && !isEditDialogOpen && (
+      {error && !isEditDialogOpen && !isCreatePaymentOpen && (
         <div className="mb-4 p-3 sm:p-4 bg-red-50 border border-red-200 rounded-lg text-red-600 flex items-center justify-between text-sm sm:text-base">
           <span className="flex-1">{error}</span>
           <button 
@@ -525,116 +567,160 @@ export default function Payments() {
         </div>
       )}
 
-      {/* Create Payment Form */}
-      <Card className="mb-4 sm:mb-6 border-0 shadow-sm">
-        <CardHeader className="p-4 sm:p-6 border-b">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-base sm:text-lg flex items-center gap-2">
-                <Plus className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
+      <Dialog
+        open={isCreatePaymentOpen}
+        onOpenChange={(open) => {
+          setIsCreatePaymentOpen(open);
+          if (open) setError(null);
+        }}
+      >
+        <DialogContent
+          id="create-payment-card"
+          className="max-h-[90dvh] w-[calc(100vw-2rem)] max-w-3xl overflow-y-auto rounded-2xl p-0"
+        >
+          <Card className="border-0 shadow-none">
+            <CardHeader className="border-b p-4 sm:p-6">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                <Plus className="h-4 w-4 text-primary sm:h-5 sm:w-5" />
                 Create Payment Record
               </CardTitle>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                {clients.length} clients available
-              </p>
-            </div>
-          </div>
-        </CardHeader>
-        <form onSubmit={handleSubmit}>
-          <CardContent className="p-4 sm:p-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-              <div className="sm:col-span-2 space-y-1.5">
-                <Label className="text-xs sm:text-sm font-medium">Choose Client <span className="text-red-500">*</span></Label>
-                <Select 
-                  value={newPayment.client_id}
-                  onValueChange={(value) => setNewPayment({...newPayment, client_id: value})}
-                  required
-                >
-                  <SelectTrigger className="h-9 sm:h-10 text-sm">
-                    <SelectValue placeholder="Select client" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clients.length === 0 ? (
-                      <SelectItem value="no-clients" disabled>
-                        No clients available
-                      </SelectItem>
-                    ) : (
-                      clients.map((client) => (
-                        <SelectItem key={client.id} value={client.id}>
-                          {client.first_name} {client.second_name || ''} 
-                          {client.app_id && ` (${client.app_id})`}
-                          {client.balance !== undefined && ` - Balance: UGX ${client.balance.toLocaleString()}`}
-                        </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div className="space-y-1.5">
-                <Label className="text-xs sm:text-sm font-medium">Payment Date <span className="text-red-500">*</span></Label>
-                <Input 
-                  type="date" 
-                  className="h-9 sm:h-10 text-sm"
-                  value={newPayment.date}
-                  onChange={(e) => setNewPayment({...newPayment, date: e.target.value})}
-                  required
-                />
-              </div>
-              
-              <div className="space-y-1.5">
-                <Label className="text-xs sm:text-sm font-medium">Amount (UGX) <span className="text-red-500">*</span></Label>
-                <Input 
-                  type="number" 
-                  className="h-9 sm:h-10 text-sm"
-                  placeholder="0" 
-                  value={newPayment.amount}
-                  onChange={(e) => setNewPayment({...newPayment, amount: e.target.value})}
-                  required
-                  min="1"
-                />
-              </div>
-              
-              <div className="space-y-1.5">
-                <Label className="text-xs sm:text-sm font-medium">Payment Plan <span className="text-red-500">*</span></Label>
-                <Select 
-                  value={newPayment.plan}
-                onValueChange={(value) => setNewPayment({...newPayment, plan: value, account_no: value === 'Bank' ? newPayment.account_no : ''})}
-                  required
-                >
-                  <SelectTrigger className="h-9 sm:h-10 text-sm">
-                  <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Cash">Cash</SelectItem>
-                    <SelectItem value="Bank">Bank</SelectItem>
-                    <SelectItem value="Mobile Money">Mobile Money</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              {newPayment.plan === 'Bank' && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs sm:text-sm font-medium">Account Number</Label>
-                  <Input
-                    className="h-9 sm:h-10 text-sm"
-                    placeholder="AC-1001"
-                    value={newPayment.account_no}
-                    onChange={(e) => setNewPayment({...newPayment, account_no: e.target.value})}
-                  />
+              <DialogDescription className="text-xs sm:text-sm">
+                Record a payment for one of {clients.length} available clients.
+              </DialogDescription>
+            </CardHeader>
+            <form onSubmit={handleSubmit}>
+              <CardContent className="p-4 sm:p-6">
+                {error && !isEditDialogOpen && (
+                  <p role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                    {error}
+                  </p>
+                )}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label className="text-xs font-medium sm:text-sm">Choose Client <span className="text-red-500">*</span></Label>
+                    <Select
+                      value={newPayment.client_id}
+                      onValueChange={(value) => {
+                        setNewPayment((current) => ({ ...current, client_id: value }));
+                        setError(null);
+                      }}
+                      required
+                    >
+                      <SelectTrigger className="h-9 text-sm sm:h-10">
+                        <SelectValue placeholder="Select client">
+                          {selectedClient && (
+                            <>
+                              {`${selectedClient.first_name} ${selectedClient.second_name || ""}${selectedClient.app_id ? ` (${selectedClient.app_id})` : ""} - Balance: `}
+                              <ResponsiveCurrency amount={selectedClient.balance ?? 0} />
+                            </>
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {clients.length === 0 ? (
+                          <SelectItem value="no-clients" disabled>
+                            No clients available
+                          </SelectItem>
+                        ) : (
+                          clients.map((client) => (
+                            <SelectItem key={client.id} value={client.id}>
+                              {client.first_name} {client.second_name || ""}
+                              {client.app_id && ` (${client.app_id})`}
+                              {client.balance !== undefined && (
+                                <>
+                                  {" - Balance: "}
+                                  <ResponsiveCurrency amount={client.balance ?? 0} />
+                                </>
+                              )}
+                            </SelectItem>
+                          ))
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium sm:text-sm">Payment Date <span className="text-red-500">*</span></Label>
+                    <Input
+                      type="date"
+                      className="h-9 text-sm sm:h-10"
+                      value={newPayment.date}
+                      onChange={(e) => setNewPayment((current) => ({ ...current, date: e.target.value }))}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium sm:text-sm">Amount (UGX) <span className="text-red-500">*</span></Label>
+                    <Input
+                      type="number"
+                      className="h-9 text-sm sm:h-10"
+                      placeholder="0"
+                      value={newPayment.amount}
+                      onChange={(e) => setNewPayment((current) => ({ ...current, amount: e.target.value }))}
+                      required
+                      min="1"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium sm:text-sm">Payment Plan <span className="text-red-500">*</span></Label>
+                    <Select
+                      value={newPayment.plan}
+                      onValueChange={(value) => setNewPayment((current) => ({
+                        ...current,
+                        plan: value,
+                        account_no: value === "Bank" ? current.account_no : "",
+                      }))}
+                      required
+                    >
+                      <SelectTrigger className="h-9 text-sm sm:h-10">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Cash">Cash</SelectItem>
+                        <SelectItem value="Bank">Bank</SelectItem>
+                        <SelectItem value="Mobile Money">Mobile Money</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {newPayment.plan === "Bank" && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium sm:text-sm">Account Number</Label>
+                      <Input
+                        className="h-9 text-sm sm:h-10"
+                        placeholder="AC-1001"
+                        value={newPayment.account_no}
+                        onChange={(e) => setNewPayment((current) => ({ ...current, account_no: e.target.value }))}
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-end sm:col-span-2 lg:col-span-3">
+                    <Button type="submit" className="h-9 w-full text-sm sm:h-10 sm:text-base">
+                      <Plus className="mr-2 h-4 w-4" />
+                      Save Payment
+                    </Button>
+                  </div>
                 </div>
-              )}
-              
-              <div className="flex items-end sm:col-span-2 lg:col-span-3">
-                <Button type="submit" className="w-full h-9 sm:h-10 text-sm sm:text-base">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Save Payment
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </form>
-      </Card>
+              </CardContent>
+            </form>
+          </Card>
+        </DialogContent>
+      </Dialog>
+
+      <Button
+        type="button"
+        className="fixed bottom-24 right-4 z-40 h-12 w-12 rounded-full p-0 shadow-lg sm:h-12 sm:w-auto sm:px-5 md:bottom-8 md:right-8"
+        aria-label="Create Payment"
+        aria-expanded={isCreatePaymentOpen}
+        aria-controls="create-payment-card"
+        onClick={() => setIsCreatePaymentOpen(true)}
+      >
+        <Plus className="h-4 w-4" />
+        <span className="hidden sm:inline">Create Payment</span>
+      </Button>
 
       {/* Payment Ledger */}
       <Card className="border-0 shadow-sm">
@@ -732,10 +818,10 @@ export default function Payments() {
                           {new Date(`${getPaymentDate(payment)}T00:00:00`).toLocaleDateString()}
                         </TableCell>
                         <TableCell className="text-right font-mono text-sm font-medium">
-                          UGX {(payment.total || 0).toLocaleString()}
+                          <ResponsiveCurrency amount={payment.total || 0} />
                         </TableCell>
                         <TableCell className="text-right font-mono text-sm font-medium text-emerald-600 hidden lg:table-cell">
-                          UGX {((payment.total || 0) - (payment.discount || 0)).toLocaleString()}
+                          <ResponsiveCurrency amount={(payment.total || 0) - (payment.discount || 0)} />
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
@@ -804,13 +890,13 @@ export default function Payments() {
                         <div>
                           <span className="text-muted-foreground">Amount:</span>
                           <span className="ml-1 font-mono font-medium">
-                            UGX {(payment.total || 0).toLocaleString()}
+                            <ResponsiveCurrency amount={payment.total || 0} />
                           </span>
                         </div>
                         <div>
                           <span className="text-muted-foreground">Net:</span>
                           <span className="ml-1 font-mono text-emerald-600 font-medium">
-                            UGX {((payment.total || 0) - (payment.discount || 0)).toLocaleString()}
+                            <ResponsiveCurrency amount={(payment.total || 0) - (payment.discount || 0)} />
                           </span>
                         </div>
                       </div>
@@ -1008,25 +1094,25 @@ export default function Payments() {
                 <div className="bg-emerald-50 p-2 sm:p-3 rounded-lg">
                   <p className="text-[10px] sm:text-sm text-muted-foreground">Total</p>
                   <p className="text-xs sm:text-sm font-bold text-emerald-600">
-                    UGX {(selectedPayment.total || 0).toLocaleString()}
+                    <ResponsiveCurrency amount={selectedPayment.total || 0} />
                   </p>
                 </div>
                 <div className="bg-red-50 p-2 sm:p-3 rounded-lg">
                   <p className="text-[10px] sm:text-sm text-muted-foreground">Discount</p>
                   <p className="text-xs sm:text-sm font-bold text-red-600">
-                    UGX {(selectedPayment.discount || 0).toLocaleString()}
+                    <ResponsiveCurrency amount={selectedPayment.discount || 0} />
                   </p>
                 </div>
                 <div className="bg-blue-50 p-2 sm:p-3 rounded-lg">
                   <p className="text-[10px] sm:text-sm text-muted-foreground">Net Paid</p>
                   <p className="text-xs sm:text-sm font-bold text-blue-600">
-                    UGX {((selectedPayment.total || 0) - (selectedPayment.discount || 0)).toLocaleString()}
+                    <ResponsiveCurrency amount={(selectedPayment.total || 0) - (selectedPayment.discount || 0)} />
                   </p>
                 </div>
                 <div className="bg-purple-50 p-2 sm:p-3 rounded-lg">
                   <p className="text-[10px] sm:text-sm text-muted-foreground">Balance</p>
                   <p className={`text-xs sm:text-sm font-bold ${selectedPayment.client_balance && selectedPayment.client_balance > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                    UGX {(selectedPayment.client_balance || 0).toLocaleString()}
+                    <ResponsiveCurrency amount={selectedPayment.client_balance || 0} />
                   </p>
                 </div>
               </div>
@@ -1063,13 +1149,13 @@ export default function Payments() {
                           <div className="text-right">Discount</div>
                           <div className="text-right">Net</div>
                         </div>
-                        {selectedPayment.payment_history.map((item: any, index: number) => (
+                        {selectedPayment.payment_history.map((item, index) => (
                           <div key={index} className="grid grid-cols-4 gap-4 p-3 border-t text-xs sm:text-sm">
                             <div>{new Date(item.date).toLocaleDateString()}</div>
-                            <div className="text-right font-mono">UGX {(item.amount || 0).toLocaleString()}</div>
-                            <div className="text-right font-mono text-red-600">UGX {(item.discount || 0).toLocaleString()}</div>
+                            <div className="text-right font-mono"><ResponsiveCurrency amount={item.amount || 0} /></div>
+                            <div className="text-right font-mono text-red-600"><ResponsiveCurrency amount={item.discount || 0} /></div>
                             <div className="text-right font-mono text-emerald-600">
-                              UGX {((item.amount || 0) - (item.discount || 0)).toLocaleString()}
+                              <ResponsiveCurrency amount={(item.amount || 0) - (item.discount || 0)} />
                             </div>
                           </div>
                         ))}
@@ -1078,7 +1164,7 @@ export default function Payments() {
 
                     {/* Mobile Payment History */}
                     <div className="sm:hidden divide-y divide-border">
-                      {selectedPayment.payment_history.map((item: any, index: number) => (
+                      {selectedPayment.payment_history.map((item, index) => (
                         <div key={index} className="p-3">
                           <div className="flex justify-between items-start">
                             <div>
@@ -1091,14 +1177,14 @@ export default function Payments() {
                             </div>
                             <div className="text-right">
                               <p className="text-xs font-semibold text-emerald-600">
-                                UGX {((item.amount || 0) - (item.discount || 0)).toLocaleString()}
+                                <ResponsiveCurrency amount={(item.amount || 0) - (item.discount || 0)} />
                               </p>
                               <p className="text-[10px] text-muted-foreground">
-                                Amount: UGX {(item.amount || 0).toLocaleString()}
+                                Amount: <ResponsiveCurrency amount={item.amount || 0} />
                               </p>
                               {item.discount > 0 && (
                                 <p className="text-[10px] text-red-600">
-                                  Discount: UGX {(item.discount || 0).toLocaleString()}
+                                  Discount: <ResponsiveCurrency amount={item.discount || 0} />
                                 </p>
                               )}
                             </div>
@@ -1114,19 +1200,19 @@ export default function Payments() {
                         <div className="flex justify-between text-xs">
                           <span className="text-muted-foreground">Total Amount:</span>
                           <span className="font-mono font-semibold">
-                            UGX {selectedPayment.payment_history.reduce((sum: number, p: any) => sum + (p.amount || 0), 0).toLocaleString()}
+                            <ResponsiveCurrency amount={selectedPayment.payment_history.reduce((sum, p) => sum + (p.amount || 0), 0)} />
                           </span>
                         </div>
                         <div className="flex justify-between text-xs">
                           <span className="text-muted-foreground">Total Discount:</span>
                           <span className="font-mono font-semibold text-red-600">
-                            UGX {selectedPayment.payment_history.reduce((sum: number, p: any) => sum + (p.discount || 0), 0).toLocaleString()}
+                            <ResponsiveCurrency amount={selectedPayment.payment_history.reduce((sum, p) => sum + (p.discount || 0), 0)} />
                           </span>
                         </div>
                         <div className="flex justify-between text-sm font-bold">
                           <span>Net Total:</span>
                           <span className="font-mono text-emerald-600">
-                            UGX {selectedPayment.payment_history.reduce((sum: number, p: any) => sum + ((p.amount || 0) - (p.discount || 0)), 0).toLocaleString()}
+                            <ResponsiveCurrency amount={selectedPayment.payment_history.reduce((sum, p) => sum + ((p.amount || 0) - (p.discount || 0)), 0)} />
                           </span>
                         </div>
                       </div>
@@ -1135,13 +1221,13 @@ export default function Payments() {
                       <div className="hidden sm:grid grid-cols-4 gap-4 text-sm font-bold">
                         <div className="text-primary">Total</div>
                         <div className="text-right font-mono">
-                          UGX {selectedPayment.payment_history.reduce((sum: number, p: any) => sum + (p.amount || 0), 0).toLocaleString()}
+                          <ResponsiveCurrency amount={selectedPayment.payment_history.reduce((sum, p) => sum + (p.amount || 0), 0)} />
                         </div>
                         <div className="text-right font-mono text-red-600">
-                          UGX {selectedPayment.payment_history.reduce((sum: number, p: any) => sum + (p.discount || 0), 0).toLocaleString()}
+                          <ResponsiveCurrency amount={selectedPayment.payment_history.reduce((sum, p) => sum + (p.discount || 0), 0)} />
                         </div>
                         <div className="text-right font-mono text-emerald-600">
-                          UGX {selectedPayment.payment_history.reduce((sum: number, p: any) => sum + ((p.amount || 0) - (p.discount || 0)), 0).toLocaleString()}
+                          <ResponsiveCurrency amount={selectedPayment.payment_history.reduce((sum, p) => sum + ((p.amount || 0) - (p.discount || 0)), 0)} />
                         </div>
                       </div>
                     </div>

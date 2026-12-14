@@ -2,12 +2,14 @@
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ResponsiveCurrency } from "@/components/ui/ResponsiveCurrency";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { TablesInsert, TablesUpdate } from "@/integrations/supabase/types";
 import { useState } from "react";
 import { 
   ArrowDownCircle, 
@@ -106,9 +108,9 @@ export default function BusinessStats() {
       setIncomeRows(incomeResult.data || []);
       setExpenditureRows(expenditureResult.data || []);
       setLoadingError(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error fetching data:', error);
-      setLoadingError(error.message);
+      setLoadingError(error instanceof Error ? error.message : "Failed to fetch financial data");
     } finally {
       setLoading(false);
     }
@@ -157,7 +159,7 @@ export default function BusinessStats() {
     try {
       setSavingIncome(true);
       
-      const insertData: any = {
+      const insertData: TablesInsert<"income"> = {
         description: incomeForm.description,
         amount: parseFloat(incomeForm.amount),
       };
@@ -181,11 +183,11 @@ export default function BusinessStats() {
       setIncomeForm({ date: '', description: '', amount: '' });
       await fetchData();
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error saving income:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to save income record",
+        description: error instanceof Error ? error.message : "Failed to save income record",
         variant: "destructive",
       });
     } finally {
@@ -207,7 +209,7 @@ export default function BusinessStats() {
     try {
       setSavingExpenditure(true);
       
-      const insertData: any = {
+      const insertData: TablesInsert<"expenditure"> = {
         description: expenditureForm.description,
         amount: parseFloat(expenditureForm.amount),
       };
@@ -231,11 +233,11 @@ export default function BusinessStats() {
       setExpenditureForm({ date: '', description: '', amount: '' });
       await fetchData();
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error saving expenditure:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to save expenditure record",
+        description: error instanceof Error ? error.message : "Failed to save expenditure record",
         variant: "destructive",
       });
     } finally {
@@ -266,7 +268,7 @@ export default function BusinessStats() {
     try {
       setUpdatingId(id);
       
-      const updateData: any = {
+      const updateData: TablesUpdate<"income"> = {
         description: editingIncome.description.trim(),
         amount: parseFloat(editingIncome.amount),
       };
@@ -298,11 +300,11 @@ export default function BusinessStats() {
       setEditingIncome({ description: '', amount: '', date: '' });
       await fetchData();
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error updating income:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to update income record",
+        description: error instanceof Error ? error.message : "Failed to update income record",
         variant: "destructive",
       });
     } finally {
@@ -333,7 +335,7 @@ export default function BusinessStats() {
     try {
       setUpdatingId(id);
       
-      const updateData: any = {
+      const updateData: TablesUpdate<"expenditure"> = {
         description: editingExpenditure.description.trim(),
         amount: parseFloat(editingExpenditure.amount),
       };
@@ -365,11 +367,11 @@ export default function BusinessStats() {
       setEditingExpenditure({ description: '', amount: '', date: '' });
       await fetchData();
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error updating expenditure:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to update expenditure record",
+        description: error instanceof Error ? error.message : "Failed to update expenditure record",
         variant: "destructive",
       });
     } finally {
@@ -402,11 +404,11 @@ export default function BusinessStats() {
 
       await fetchData();
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error deleting income:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to delete income record",
+        description: error instanceof Error ? error.message : "Failed to delete income record",
         variant: "destructive",
       });
     } finally {
@@ -439,11 +441,11 @@ export default function BusinessStats() {
 
       await fetchData();
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error deleting expenditure:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to delete expenditure record",
+        description: error instanceof Error ? error.message : "Failed to delete expenditure record",
         variant: "destructive",
       });
     } finally {
@@ -483,7 +485,7 @@ export default function BusinessStats() {
   };
 
   // Export functions
-  const exportToXLS = (data: any[], title: string) => {
+  const exportToXLS = (data: Array<Income | Expenditure>, title: string) => {
     const exportData = data.map(row => ({
       Date: row.date ? new Date(row.date).toLocaleDateString() : 'No Date',
       Description: row.description || '',
@@ -507,16 +509,6 @@ export default function BusinessStats() {
       month: 'short',
       day: 'numeric'
     });
-  };
-
-  // Format currency
-  const formatCurrency = (amount: number) => {
-    if (amount >= 1000000) {
-      return `UGX ${(amount / 1000000).toFixed(1)}M`;
-    } else if (amount >= 1000) {
-      return `UGX ${(amount / 1000).toFixed(1)}K`;
-    }
-    return `UGX ${amount.toFixed(0)}`;
   };
 
   // Handler functions
@@ -613,7 +605,7 @@ export default function BusinessStats() {
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Income</p>
                   <p className="text-xl sm:text-2xl font-bold text-green-600 dark:text-green-400 truncate mt-1">
-                    {formatCurrency(incomeTotal)}
+                    <ResponsiveCurrency amount={incomeTotal} />
                   </p>
                 </div>
                 <div className="flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-xl border bg-green-50 text-green-700 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800 shrink-0 ml-2">
@@ -655,7 +647,7 @@ export default function BusinessStats() {
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Expenditure</p>
                   <p className="text-xl sm:text-2xl font-bold text-red-600 dark:text-red-400 truncate mt-1">
-                    {formatCurrency(expenditureTotal)}
+                    <ResponsiveCurrency amount={expenditureTotal} />
                   </p>
                 </div>
                 <div className="flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-xl border bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/20 dark:text-rose-400 dark:border-rose-800 shrink-0 ml-2">
@@ -697,7 +689,7 @@ export default function BusinessStats() {
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Net Profit</p>
                   <p className={`text-xl sm:text-2xl font-bold truncate mt-1 ${net >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                    {formatCurrency(net)}
+                    <ResponsiveCurrency amount={net} />
                   </p>
                 </div>
                 <div className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-xl border shrink-0 ml-2 ${
@@ -968,7 +960,7 @@ export default function BusinessStats() {
                                 <TableCell className="text-sm">{formatDate(row.date)}</TableCell>
                                 <TableCell className="text-sm">{row.description || 'N/A'}</TableCell>
                                 <TableCell className="text-right text-sm font-medium text-green-600 dark:text-green-400">
-                                  UGX {row.amount?.toLocaleString() || 0}
+                                  <ResponsiveCurrency amount={row.amount || 0} />
                                 </TableCell>
                                 <TableCell className="text-right">
                                   <Button 
@@ -1004,7 +996,7 @@ export default function BusinessStats() {
                   </div>
                   <div className="mt-4 pt-4 border-t">
                     <p className="text-right font-semibold text-base text-green-600 dark:text-green-400">
-                      Total Income: UGX {incomeRows.reduce((sum, row) => sum + (row.amount || 0), 0).toLocaleString()}
+                      Total Income: <ResponsiveCurrency amount={incomeRows.reduce((sum, row) => sum + (row.amount || 0), 0)} />
                     </p>
                   </div>
                 </>
@@ -1126,7 +1118,7 @@ export default function BusinessStats() {
                                 <TableCell className="text-sm">{formatDate(row.date)}</TableCell>
                                 <TableCell className="text-sm">{row.description || 'N/A'}</TableCell>
                                 <TableCell className="text-right text-sm font-medium text-red-600 dark:text-red-400">
-                                  UGX {row.amount?.toLocaleString() || 0}
+                                  <ResponsiveCurrency amount={row.amount || 0} />
                                 </TableCell>
                                 <TableCell className="text-right">
                                   <Button 
@@ -1162,7 +1154,7 @@ export default function BusinessStats() {
                   </div>
                   <div className="mt-4 pt-4 border-t">
                     <p className="text-right font-semibold text-base text-red-600 dark:text-red-400">
-                      Total Expenditure: UGX {expenditureRows.reduce((sum, row) => sum + (row.amount || 0), 0).toLocaleString()}
+                      Total Expenditure: <ResponsiveCurrency amount={expenditureRows.reduce((sum, row) => sum + (row.amount || 0), 0)} />
                     </p>
                   </div>
                 </>

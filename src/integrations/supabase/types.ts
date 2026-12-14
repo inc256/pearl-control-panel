@@ -138,6 +138,156 @@ export type Database = {
           }
         ]
       }
+      brand_identity: {
+        Row: {
+          brand_name: string
+          brand_personality: string[]
+          brand_rules: string[]
+          brand_values: string[]
+          business_objectives: string[]
+          business_overview: string
+          challenges: string[]
+          competitors: string[]
+          created_at: string
+          id: number
+          opportunities: string[]
+          primary_audience: string[]
+          primary_color: string
+          primary_color_palette: string[]
+          primary_logo: string
+          primary_typeface: string
+          secondary_audience: string[]
+          secondary_color: string
+          secondary_color_palette: string[]
+          secondary_logo: string
+          secondary_typeface: string
+          slogan_motto: string
+          strategies: string[]
+          submark: string
+          tertiary_color: string
+          tertiary_typeface: string
+          updated_at: string
+          updated_by: string | null
+          vision_mission: string
+          weaknesses: string[]
+        }
+        Insert: {
+          brand_name?: string
+          brand_personality?: string[]
+          brand_rules?: string[]
+          brand_values?: string[]
+          business_objectives?: string[]
+          business_overview?: string
+          challenges?: string[]
+          competitors?: string[]
+          created_at?: string
+          id?: number
+          opportunities?: string[]
+          primary_audience?: string[]
+          primary_color?: string
+          primary_color_palette?: string[]
+          primary_logo?: string
+          primary_typeface?: string
+          secondary_audience?: string[]
+          secondary_color?: string
+          secondary_color_palette?: string[]
+          secondary_logo?: string
+          secondary_typeface?: string
+          slogan_motto?: string
+          strategies?: string[]
+          submark?: string
+          tertiary_color?: string
+          tertiary_typeface?: string
+          updated_at?: string
+          updated_by?: string | null
+          vision_mission?: string
+          weaknesses?: string[]
+        }
+        Update: {
+          brand_name?: string
+          brand_personality?: string[]
+          brand_rules?: string[]
+          brand_values?: string[]
+          business_objectives?: string[]
+          business_overview?: string
+          challenges?: string[]
+          competitors?: string[]
+          created_at?: string
+          id?: number
+          opportunities?: string[]
+          primary_audience?: string[]
+          primary_color?: string
+          primary_color_palette?: string[]
+          primary_logo?: string
+          primary_typeface?: string
+          secondary_audience?: string[]
+          secondary_color?: string
+          secondary_color_palette?: string[]
+          secondary_logo?: string
+          secondary_typeface?: string
+          slogan_motto?: string
+          strategies?: string[]
+          submark?: string
+          tertiary_color?: string
+          tertiary_typeface?: string
+          updated_at?: string
+          updated_by?: string | null
+          vision_mission?: string
+          weaknesses?: string[]
+        }
+        Relationships: []
+      }
+      graphics_templates: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          preview_file_name: string
+          preview_storage_path: string
+          software: string
+          source_file_name: string
+          source_storage_path: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          preview_file_name: string
+          preview_storage_path: string
+          software: string
+          source_file_name: string
+          source_storage_path: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          preview_file_name?: string
+          preview_storage_path?: string
+          software?: string
+          source_file_name?: string
+          source_storage_path?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       booking_statuses: {
         Row: {
           created_at: string
@@ -462,6 +612,45 @@ export type Database = {
     };
     Relationships: [];
   }
+      legal_documents: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          description: string
+          file_name: string
+          file_size: number
+          id: string
+          mime_type: string
+          storage_path: string
+          title: string
+        }
+        Insert: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          file_name: string
+          file_size: number
+          id?: string
+          mime_type: string
+          storage_path: string
+          title: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          file_name?: string
+          file_size?: number
+          id?: string
+          mime_type?: string
+          storage_path?: string
+          title?: string
+        }
+        Relationships: []
+      }
       packages: {
         Row: {
           accommodations: Json
@@ -516,6 +705,54 @@ export type Database = {
           transportation?: Json
           type?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      processed_documents: {
+        Row: {
+          content: string
+          created_at: string
+          created_by: string
+          document_date: string
+          id: string
+          reference: string
+          second_party_name: string
+          second_party_signature: boolean
+          second_party_title: string
+          title: string
+          updated_at: string
+          writer_name: string
+          writer_title: string
+        }
+        Insert: {
+          content?: string
+          created_at?: string
+          created_by: string
+          document_date?: string
+          id?: string
+          reference?: string
+          second_party_name?: string
+          second_party_signature?: boolean
+          second_party_title?: string
+          title: string
+          updated_at?: string
+          writer_name?: string
+          writer_title?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          created_by?: string
+          document_date?: string
+          id?: string
+          reference?: string
+          second_party_name?: string
+          second_party_signature?: boolean
+          second_party_title?: string
+          title?: string
+          updated_at?: string
+          writer_name?: string
+          writer_title?: string
         }
         Relationships: []
       }
@@ -594,26 +831,38 @@ export type Database = {
       }
       profiles: {
         Row: {
+          approval_status: string
+          approved_at: string | null
+          approved_by: string | null
           created_at: string
           display_name: string | null
           email: string | null
           id: string
+          requested_role: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
+          approval_status?: string
+          approved_at?: string | null
+          approved_by?: string | null
           created_at?: string
           display_name?: string | null
           email?: string | null
           id?: string
+          requested_role?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
+          approval_status?: string
+          approved_at?: string | null
+          approved_by?: string | null
           created_at?: string
           display_name?: string | null
           email?: string | null
           id?: string
+          requested_role?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -736,6 +985,14 @@ export type Database = {
       }
     }
     Functions: {
+      approve_user_account: {
+        Args: { target_user_id: string; approved_role?: string | null }
+        Returns: undefined
+      }
+      delete_client_and_payments: {
+        Args: { p_client_id: string }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -744,6 +1001,10 @@ export type Database = {
         Returns: boolean
       }
       is_admin_or_editor: { Args: { _user_id: string }; Returns: boolean }
+      reject_user_account: {
+        Args: { target_user_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "tech" | "business" | "secretary" | "media" | "developer"

@@ -1,15 +1,23 @@
 import ProtectedPage from "@/components/layout/ProtectedPage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ResponsiveCurrency } from "@/components/ui/ResponsiveCurrency";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Json, Tables } from "@/integrations/supabase/types";
 import { 
   Eye, 
   Pencil, 
@@ -37,8 +45,6 @@ import { exportToExcel } from "@/lib/exportToExcel";
 type Contribution = Tables<'contributions'>;
 
 const CONTRIBUTIONS_CACHE_KEY = "pearl:contributions";
-const formatContributionAmount = (amount: number) =>
-  `UGX ${new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(amount)}`;
 
 interface Member {
   id: string;
@@ -56,13 +62,31 @@ interface ContributionWithMember extends Contribution {
   member_id?: string;
 }
 
+type ContributionPayment = {
+  [key: string]: Json | undefined;
+  amount: number;
+  date: string;
+};
+
+const getContributionPayments = (value: Json): ContributionPayment[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return [];
+    return [{
+      ...entry,
+      amount: typeof entry.amount === "number" ? entry.amount : 0,
+      date: typeof entry.date === "string" ? entry.date : "",
+    }];
+  });
+};
+
 function buildMembers(contributionsList: ContributionWithMember[]): Member[] {
   const memberMap = new Map<string, Member>();
 
   contributionsList.forEach((c) => {
     const key = `${c.first_name}-${c.second_name || ''}`;
     const totalAmount = c.total || 0;
-    const contributionsArray = c.contribution as any[] || [];
+    const contributionsArray = getContributionPayments(c.contribution);
     const paidAmount = contributionsArray.reduce((sum, contrib) => sum + (contrib.amount || 0), 0);
     const fullName = `${c.first_name} ${c.second_name || ''}`.trim();
 
@@ -103,6 +127,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
   const [selectedMemberPaid, setSelectedMemberPaid] = useState(0);
   const [selectedMemberBalance, setSelectedMemberBalance] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [activeAddForm, setActiveAddForm] = useState<"payment" | "member" | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [showFilters, setShowFilters] = useState(false);
@@ -227,13 +252,14 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
         date_of_birth: '',
         total_amount: ''
       });
+      setActiveAddForm(null);
       await fetchData(true);
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error creating contribution:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to create contribution",
+        description: error instanceof Error ? error.message : "Failed to create contribution",
         variant: "destructive",
       });
     }
@@ -293,7 +319,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
         throw new Error('Member contribution record not found');
       }
 
-      const currentContributions = latestContribution.contribution as any[] || [];
+      const currentContributions = getContributionPayments(latestContribution.contribution);
 
       // Add new contribution to the array
       const updatedContributions = [
@@ -326,13 +352,14 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
         date: '',
         amount: ''
       });
+      setActiveAddForm(null);
       await fetchData(true);
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error adding contribution:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to add contribution",
+        description: error instanceof Error ? error.message : "Failed to add contribution",
         variant: "destructive",
       });
     }
@@ -369,7 +396,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
         throw new Error('Contribution not found');
       }
 
-      const contributionsArray = currentContribution.contribution as any[] || [];
+      const contributionsArray = getContributionPayments(currentContribution.contribution);
       
       // Update the specific contribution in the array
       contributionsArray[index] = {
@@ -399,11 +426,11 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
       setEditingContribution({ amount: '', date: '' });
       await fetchData(true);
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error updating contribution:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to update payment",
+        description: error instanceof Error ? error.message : "Failed to update payment",
         variant: "destructive",
       });
     } finally {
@@ -424,7 +451,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
         throw new Error('Contribution not found');
       }
 
-      const contributionsArray = currentContribution.contribution as any[] || [];
+      const contributionsArray = getContributionPayments(currentContribution.contribution);
       
       // Remove the specific contribution
       contributionsArray.splice(index, 1);
@@ -448,11 +475,11 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
 
       await fetchData(true);
       notifyDataChanged();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error deleting contribution:', error);
       toast({
         title: "Error",
-        description: error.message || "Failed to delete payment",
+        description: error instanceof Error ? error.message : "Failed to delete payment",
         variant: "destructive",
       });
     } finally {
@@ -499,8 +526,8 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
       toast({ title: 'Success', description: 'Contributor details updated successfully' });
       await fetchData(true);
       notifyDataChanged();
-    } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'Failed to update contributor', variant: 'destructive' });
+    } catch (error: unknown) {
+      toast({ title: 'Error', description: error instanceof Error ? error.message : 'Failed to update contributor', variant: 'destructive' });
     } finally {
       setSavingMember(false);
     }
@@ -521,8 +548,8 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
       toast({ title: 'Success', description: 'Contributor deleted successfully' });
       await fetchData(true);
       notifyDataChanged();
-    } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'Failed to delete contributor', variant: 'destructive' });
+    } catch (error: unknown) {
+      toast({ title: 'Error', description: error instanceof Error ? error.message : 'Failed to delete contributor', variant: 'destructive' });
     } finally {
       setDeletingMemberKey(null);
     }
@@ -532,7 +559,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
   const startEdit = (contribution: Contribution, index: number) => {
     setEditingContributionId(contribution.id);
     setEditingContributionIndex(index);
-    const contributionsArray = contribution.contribution as any[] || [];
+    const contributionsArray = getContributionPayments(contribution.contribution);
     const targetContribution = contributionsArray[index] || {};
     setEditingContribution({
       amount: targetContribution.amount?.toString() || '',
@@ -563,7 +590,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
     let paidAmount = 0;
     sortedPayments.forEach(p => {
       totalAmount += p.total || 0;
-      const contribs = p.contribution as any[] || [];
+      const contribs = getContributionPayments(p.contribution);
       paidAmount += contribs.reduce((sum, c) => sum + (c.amount || 0), 0);
     });
     const balance = Math.max(totalAmount - paidAmount, 0);
@@ -590,7 +617,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
     const first = memberContribs[0];
     const totalAmount = memberContribs.reduce((sum, c) => sum + (c.total || 0), 0);
     const paidAmount = memberContribs.reduce((sum, c) => {
-      const contribs = c.contribution as any[] || [];
+      const contribs = getContributionPayments(c.contribution);
       return sum + contribs.reduce((s, contrib) => s + (contrib.amount || 0), 0);
     }, 0);
     const balance = Math.max(totalAmount - paidAmount, 0);
@@ -600,7 +627,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
     // Count total payments
     let paymentCount = 0;
     memberContribs.forEach(c => {
-      const contribs = c.contribution as any[] || [];
+      const contribs = getContributionPayments(c.contribution);
       paymentCount += contribs.length;
     });
     
@@ -723,7 +750,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-sm font-medium text-muted-foreground truncate">Expected</p>
                 <p className="break-words text-xs font-semibold leading-snug tabular-nums sm:text-2xl">
-                  {formatContributionAmount(totalExpected)}
+                  <ResponsiveCurrency amount={totalExpected} />
                 </p>
               </div>
             </div>
@@ -739,7 +766,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-sm font-medium text-muted-foreground truncate">Paid</p>
                 <p className="break-words text-xs font-semibold leading-snug tabular-nums text-primary sm:text-2xl">
-                  {formatContributionAmount(totalPaid)}
+                  <ResponsiveCurrency amount={totalPaid} />
                 </p>
               </div>
             </div>
@@ -755,7 +782,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-sm font-medium text-muted-foreground truncate">Balance</p>
                 <p className="break-words text-xs font-semibold leading-snug tabular-nums text-foreground sm:text-2xl">
-                  {formatContributionAmount(totalBalance)}
+                  <ResponsiveCurrency amount={totalBalance} />
                 </p>
               </div>
             </div>
@@ -778,179 +805,213 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
               />
             </div>
             <div className="flex flex-col xs:flex-row justify-between gap-1 text-[10px] sm:text-xs text-muted-foreground">
-              <span>{formatContributionAmount(totalPaid)} collected</span>
+              <span><ResponsiveCurrency amount={totalPaid} /> collected</span>
               <span className="hidden xs:inline">•</span>
-              <span>{formatContributionAmount(totalBalance)} remaining</span>
+              <span><ResponsiveCurrency amount={totalBalance} /> remaining</span>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Add Forms - Side by Side */}
-      <div className="mx-auto mb-4 grid w-full max-w-[1600px] gap-4 sm:mb-6 sm:gap-6 xl:grid-cols-2">
-        <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-          <CardHeader className="border-b border-border/70 p-4 sm:p-6">
-            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
-              <UserPlus className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
-              Add New Member
-            </CardTitle>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              {members.length} members currently registered
-            </p>
-          </CardHeader>
-          <form onSubmit={handleNewMemberSubmit}>
-            <CardContent className="p-3 sm:p-6">
-              <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    First name <span className="text-red-500">*</span>
-                  </Label>
-                  <Input 
-                    id="first_name"
-                    placeholder="e.g., Amina" 
-                    value={newMember.first_name}
-                    onChange={(e) => setNewMember({...newMember, first_name: e.target.value})}
-                    required
-                    className="h-9 sm:h-10 text-sm"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    Last name
-                  </Label>
-                  <Input 
-                    id="second_name"
-                    placeholder="e.g., Nabirye" 
-                    value={newMember.second_name}
-                    onChange={(e) => setNewMember({...newMember, second_name: e.target.value})}
-                    className="h-9 sm:h-10 text-sm"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    Date of birth
-                  </Label>
-                  <Input
-                    id="date_of_birth"
-                    type="date"
-                    value={newMember.date_of_birth}
-                    onChange={(e) => setNewMember({...newMember, date_of_birth: e.target.value})}
-                    className="h-9 sm:h-10 text-sm"
-                  />
-                </div>
-                <div className="md:col-span-2 space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    Total Amount (UGX) <span className="text-red-500">*</span>
-                  </Label>
-                  <Input 
-                    id="total_amount"
-                    type="number" 
-                    placeholder="0"
-                    value={newMember.total_amount}
-                    onChange={(e) => setNewMember({...newMember, total_amount: e.target.value})}
-                    min="0"
-                    step="0.01"
-                    required
-                    className="h-9 sm:h-10 text-sm"
-                  />
-                  <p className="text-[10px] sm:text-xs text-muted-foreground">
-                    This is the total amount the member needs to pay
-                  </p>
-                </div>
-                <div className="md:col-span-2">
-                  <Button type="submit" className="w-full h-9 sm:h-10 text-sm">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add new member
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </form>
-        </Card>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            size="icon"
+            className="fixed bottom-24 right-4 z-40 h-14 w-14 rounded-full shadow-lg md:bottom-8 md:right-8"
+            aria-label="Add payment or member"
+          >
+            <Plus className="h-6 w-6" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" side="top" sideOffset={10} className="min-w-52">
+          <DropdownMenuLabel>Add to contributions</DropdownMenuLabel>
+          <DropdownMenuItem onSelect={() => setActiveAddForm("payment")} className="gap-2">
+            <Plus className="h-4 w-4 text-primary" />
+            Add Payment
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setActiveAddForm("member")} className="gap-2">
+            <UserPlus className="h-4 w-4 text-primary" />
+            Add New Member
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
-        <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm">
-          <CardHeader className="border-b border-border/70 p-4 sm:p-6">
-            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
-              <Plus className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
-              Add Payment
-            </CardTitle>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Select a member to add a new payment
-            </p>
-          </CardHeader>
-          <form onSubmit={handleExistingMemberSubmit}>
-            <CardContent className="p-3 sm:p-6">
-              <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
-                <div className="space-y-1.5 md:col-span-2">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    Choose member <span className="text-red-500">*</span>
-                  </Label>
-                  <Select 
-                    value={existingMember.member_id}
-                    onValueChange={(value) => setExistingMember({...existingMember, member_id: value})}
-                    required
-                  >
-                    <SelectTrigger className="h-9 sm:h-10 text-sm">
-                      <SelectValue placeholder="Select member" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {members.length === 0 ? (
-                        <SelectItem value="no-members" disabled>
-                          No members available
-                        </SelectItem>
-                      ) : (
-                        members.map((member) => (
-                          <SelectItem key={member.id} value={member.id}>
-                            {member.full_name} (Balance: UGX {member.balance.toLocaleString()})
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    Payment date <span className="text-red-500">*</span>
-                  </Label>
-                  <Input 
-                    id="existing_date"
-                    type="date" 
-                    value={existingMember.date}
-                    onChange={(e) => setExistingMember({...existingMember, date: e.target.value})}
-                    required
-                    className="h-9 sm:h-10 text-sm"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    Amount (UGX) <span className="text-red-500">*</span>
-                  </Label>
-                  <Input 
-                    id="existing_amount"
-                    type="number" 
-                    placeholder="0" 
-                    value={existingMember.amount}
-                    onChange={(e) => setExistingMember({...existingMember, amount: e.target.value})}
-                    required
-                    min="1"
-                    className="h-9 sm:h-10 text-sm"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <Button 
-                    type="submit" 
-                    className="w-full h-9 sm:h-10 text-sm"
-                    disabled={members.length === 0}
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add payment
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </form>
-        </Card>
-      </div>
+      <Dialog
+        open={activeAddForm !== null}
+        onOpenChange={(open) => {
+          if (!open) setActiveAddForm(null);
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] max-w-2xl overflow-y-auto rounded-2xl p-0">
+          <DialogHeader className="sr-only">
+            <DialogTitle>{activeAddForm === "payment" ? "Add Payment" : "Add New Member"}</DialogTitle>
+          </DialogHeader>
+
+          {activeAddForm === "payment" && (
+            <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm">
+              <CardHeader className="border-b border-border/70 p-4 sm:p-6">
+                <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                  <Plus className="h-4 w-4 text-primary sm:h-5 sm:w-5" />
+                  Add Payment
+                </CardTitle>
+                <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
+                  Select a member to add a new payment
+                </p>
+              </CardHeader>
+              <form onSubmit={handleExistingMemberSubmit}>
+                <CardContent className="p-3 sm:p-6">
+                  <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5 md:col-span-2">
+                      <Label className="text-xs font-medium text-muted-foreground">
+                        Choose member <span className="text-red-500">*</span>
+                      </Label>
+                      <Select
+                        value={existingMember.member_id}
+                        onValueChange={(value) => setExistingMember({ ...existingMember, member_id: value })}
+                        required
+                      >
+                        <SelectTrigger className="h-9 text-sm sm:h-10">
+                          <SelectValue placeholder="Select member" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {members.length === 0 ? (
+                            <SelectItem value="no-members" disabled>
+                              No members available
+                            </SelectItem>
+                          ) : (
+                            members.map((member) => (
+                              <SelectItem key={member.id} value={member.id}>
+                                {member.full_name} (Balance: <ResponsiveCurrency amount={member.balance} />)
+                              </SelectItem>
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">
+                        Payment date <span className="text-red-500">*</span>
+                      </Label>
+                      <Input
+                        id="existing_date"
+                        type="date"
+                        value={existingMember.date}
+                        onChange={(e) => setExistingMember({ ...existingMember, date: e.target.value })}
+                        required
+                        className="h-9 text-sm sm:h-10"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">
+                        Amount (UGX) <span className="text-red-500">*</span>
+                      </Label>
+                      <Input
+                        id="existing_amount"
+                        type="number"
+                        placeholder="0"
+                        value={existingMember.amount}
+                        onChange={(e) => setExistingMember({ ...existingMember, amount: e.target.value })}
+                        required
+                        min="1"
+                        className="h-9 text-sm sm:h-10"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <Button
+                        type="submit"
+                        className="h-9 w-full text-sm sm:h-10"
+                        disabled={members.length === 0}
+                      >
+                        <Plus className="mr-2 h-4 w-4" />
+                        Add payment
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </form>
+            </Card>
+          )}
+
+          {activeAddForm === "member" && (
+            <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm">
+              <CardHeader className="border-b border-border/70 p-4 sm:p-6">
+                <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                  <UserPlus className="h-4 w-4 text-primary sm:h-5 sm:w-5" />
+                  Add New Member
+                </CardTitle>
+                <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
+                  {members.length} members currently registered
+                </p>
+              </CardHeader>
+              <form onSubmit={handleNewMemberSubmit}>
+                <CardContent className="p-3 sm:p-6">
+                  <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">
+                        First name <span className="text-red-500">*</span>
+                      </Label>
+                      <Input
+                        id="first_name"
+                        placeholder="e.g., Amina"
+                        value={newMember.first_name}
+                        onChange={(e) => setNewMember({ ...newMember, first_name: e.target.value })}
+                        required
+                        className="h-9 text-sm sm:h-10"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Last name</Label>
+                      <Input
+                        id="second_name"
+                        placeholder="e.g., Nabirye"
+                        value={newMember.second_name}
+                        onChange={(e) => setNewMember({ ...newMember, second_name: e.target.value })}
+                        className="h-9 text-sm sm:h-10"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Date of birth</Label>
+                      <Input
+                        id="date_of_birth"
+                        type="date"
+                        value={newMember.date_of_birth}
+                        onChange={(e) => setNewMember({ ...newMember, date_of_birth: e.target.value })}
+                        className="h-9 text-sm sm:h-10"
+                      />
+                    </div>
+                    <div className="space-y-1.5 md:col-span-2">
+                      <Label className="text-xs font-medium text-muted-foreground">
+                        Total Amount (UGX) <span className="text-red-500">*</span>
+                      </Label>
+                      <Input
+                        id="total_amount"
+                        type="number"
+                        placeholder="0"
+                        value={newMember.total_amount}
+                        onChange={(e) => setNewMember({ ...newMember, total_amount: e.target.value })}
+                        min="0"
+                        step="0.01"
+                        required
+                        className="h-9 text-sm sm:h-10"
+                      />
+                      <p className="text-[10px] text-muted-foreground sm:text-xs">
+                        This is the total amount the member needs to pay
+                      </p>
+                    </div>
+                    <div className="md:col-span-2">
+                      <Button type="submit" className="h-9 w-full text-sm sm:h-10">
+                        <Plus className="mr-2 h-4 w-4" />
+                        Add new member
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </form>
+            </Card>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Contribution Ledger */}
       <Card className="mx-auto w-full max-w-[1600px] overflow-hidden rounded-2xl border-border bg-card shadow-sm">
@@ -1063,16 +1124,20 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
                             <div className="grid grid-cols-3 gap-3 text-xs">
                               <div>
                                 <p className="text-muted-foreground">Total</p>
-                                <p className="mt-0.5 font-medium">{formatContributionAmount(member.totalAmount)}</p>
+                                <p className="mt-0.5 font-medium"><ResponsiveCurrency amount={member.totalAmount} /></p>
                               </div>
                               <div>
                                 <p className="text-muted-foreground">Paid</p>
-                                <p className="mt-0.5 font-medium text-primary">{formatContributionAmount(member.paidAmount)}</p>
+                                <p className="mt-0.5 font-medium text-primary"><ResponsiveCurrency amount={member.paidAmount} /></p>
                               </div>
                               <div>
                                 <p className="text-muted-foreground">Balance</p>
                                 <p className={cn("mt-0.5 font-medium", member.balance > 0 ? "text-foreground" : "text-muted-foreground")}>
-                                  {member.balance > 0 ? formatContributionAmount(member.balance) : member.excess > 0 ? `${formatContributionAmount(member.excess)} extra` : '—'}
+                                  {member.balance > 0
+                                    ? <ResponsiveCurrency amount={member.balance} />
+                                    : member.excess > 0
+                                      ? <><ResponsiveCurrency amount={member.excess} /> extra</>
+                                      : '—'}
                                 </p>
                               </div>
                             </div>
@@ -1163,10 +1228,12 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
                             <span className="text-muted-foreground">Balance:</span>
                             {member.balance > 0 ? (
                               <span className="font-medium text-foreground">
-                                {formatContributionAmount(member.balance)}
+                                <ResponsiveCurrency amount={member.balance} />
                               </span>
                             ) : (
-                              <span className="text-primary font-medium">{member.excess > 0 ? `${formatContributionAmount(member.excess)} overpaid` : "Fully Paid ✓"}</span>
+                              <span className="text-primary font-medium">
+                                {member.excess > 0 ? <><ResponsiveCurrency amount={member.excess} /> overpaid</> : "Fully Paid ✓"}
+                              </span>
                             )}
                             <span className="text-muted-foreground">•</span>
                             <span className="text-muted-foreground">Payments:</span>
@@ -1200,12 +1267,12 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
                           <div className="grid grid-cols-2 gap-2 text-sm">
                             <div>
                               <span className="text-muted-foreground">Total:</span>
-                              <span className="ml-1 font-medium">{formatContributionAmount(member.totalAmount)}</span>
+                              <span className="ml-1 font-medium"><ResponsiveCurrency amount={member.totalAmount} /></span>
                             </div>
                             <div>
                               <span className="text-muted-foreground">Paid:</span>
                               <span className="ml-1 font-medium text-primary">
-                                {formatContributionAmount(member.paidAmount)}
+                                <ResponsiveCurrency amount={member.paidAmount} />
                               </span>
                             </div>
                           </div>
@@ -1248,16 +1315,16 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
             <div className="grid grid-cols-3 gap-3 mt-3 text-sm">
               <div className="rounded-lg border border-border bg-muted/40 p-3">
                 <p className="text-xs text-muted-foreground">Total</p>
-                <p className="text-sm font-medium">{formatContributionAmount(selectedMemberTotal)}</p>
+                <p className="text-sm font-medium"><ResponsiveCurrency amount={selectedMemberTotal} /></p>
               </div>
               <div className="rounded-lg border border-border bg-muted/40 p-3">
                 <p className="text-xs text-muted-foreground">Paid</p>
-                <p className="text-sm font-medium text-primary">{formatContributionAmount(selectedMemberPaid)}</p>
+                <p className="text-sm font-medium text-primary"><ResponsiveCurrency amount={selectedMemberPaid} /></p>
               </div>
               <div className="rounded-lg border border-border bg-muted/40 p-3">
                 <p className="text-xs text-muted-foreground">Balance</p>
                 <p className="text-sm font-medium text-foreground">
-                  {formatContributionAmount(selectedMemberBalance)}
+                  <ResponsiveCurrency amount={selectedMemberBalance} />
                 </p>
               </div>
             </div>
@@ -1279,12 +1346,12 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
                 </div>
                 
                 {selectedMemberPayments.map((payment) => {
-                  const contributionsArray = payment.contribution as any[] || [];
+                  const contributionsArray = getContributionPayments(payment.contribution);
                   let runningTotal = 0;
                   
                   return (
                     <div key={payment.id} className="space-y-2">
-                      {contributionsArray.map((contrib: any, index: number) => {
+                      {contributionsArray.map((contrib, index: number) => {
                         const isEditing = editingContributionId === payment.id && editingContributionIndex === index;
                         const amount = contrib.amount || 0;
                         const date = contrib.date || '';
@@ -1326,7 +1393,7 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
                                 </div>
                                 <div className="sm:col-span-1 text-right font-medium">
                                   <span className="text-xs text-muted-foreground sm:hidden">Running Total: </span>
-                                  UGX {runningTotal.toLocaleString()}
+                                  <ResponsiveCurrency amount={runningTotal} />
                                 </div>
                                 <div className="sm:col-span-1 text-right">
                                   <Button 
@@ -1367,11 +1434,11 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
                                 </div>
                                 <div className="font-medium">
                                   <span className="text-xs text-muted-foreground sm:hidden">Amount: </span>
-                                  UGX {amount.toLocaleString()}
+                                  <ResponsiveCurrency amount={amount} />
                                 </div>
                                 <div className="text-right font-medium">
                                   <span className="text-xs text-muted-foreground sm:hidden">Running Total: </span>
-                                  UGX {runningTotal.toLocaleString()}
+                                  <ResponsiveCurrency amount={runningTotal} />
                                 </div>
                                 <div className="text-right">
                                   <Button 
@@ -1409,10 +1476,10 @@ export default function Contributions({ pageTitle = "Contributions" }: { pageTit
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-base font-bold">
                     <div className="text-primary">Total Paid</div>
                     <div className="text-right font-mono">
-                      UGX {selectedMemberPaid.toLocaleString()}
+                      <ResponsiveCurrency amount={selectedMemberPaid} />
                     </div>
                     <div className="text-right font-mono text-primary">
-                      UGX {selectedMemberPaid.toLocaleString()}
+                      <ResponsiveCurrency amount={selectedMemberPaid} />
                     </div>
                     <div></div>
                   </div>

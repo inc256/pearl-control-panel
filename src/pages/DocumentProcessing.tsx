@@ -4,11 +4,21 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Download, Eye, Loader2, Printer, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Eye, FileText, Loader2, Plus, Printer, Save, TextCursorInput, Trash2 } from "lucide-react";
+import { insertTextField } from "@/lib/documentFields";
+import { PearlDocumentFooter, PearlDocumentHeader, PearlDocumentWatermark } from "@/components/print/PearlDocumentBranding";
+import {
+  calculatePageLineCapacity,
+  paginateDocumentText,
+  resolveDocumentLineHeight,
+  type PageCapacities,
+} from "@/lib/documentPagination";
 
 const todayIso = () => {
   const now = new Date();
@@ -16,12 +26,66 @@ const todayIso = () => {
   return new Date(now.getTime() - offset * 60_000).toISOString().slice(0, 10);
 };
 
-interface PageCapacities {
-  first: number;
-  middle: number;
-  last: number;
-  single: number;
-}
+const renderInlineMarkdown = (text: string) => {
+  const tokens = text.split(/(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`]+`)/g);
+
+  return tokens.map((token, index) => {
+    if ((token.startsWith("**") && token.endsWith("**")) || (token.startsWith("__") && token.endsWith("__"))) {
+      return <strong key={index}>{token.slice(2, -2)}</strong>;
+    }
+    if (token.startsWith("`") && token.endsWith("`")) {
+      return <code key={index} className="rounded bg-[#f7eef0] px-1 font-mono text-[0.9em]">{token.slice(1, -1)}</code>;
+    }
+    if ((token.startsWith("*") && token.endsWith("*")) || (token.startsWith("_") && token.endsWith("_"))) {
+      return <em key={index}>{token.slice(1, -1)}</em>;
+    }
+    return <span key={index}>{token}</span>;
+  });
+};
+
+const renderDocumentLines = (text: string) => text.split("\n").map((line, index) => {
+  if (!line.trim()) {
+    return <div key={index} aria-hidden="true" className="leading-[1.6]">&nbsp;</div>;
+  }
+
+  const heading = line.match(/^(#{1,3})\s+(.+)$/);
+  if (heading) {
+    const headingClass = heading[1].length === 1
+      ? "text-[18px] font-bold uppercase leading-tight tracking-wide text-[#4e1420]"
+      : heading[1].length === 2
+        ? "text-[15px] font-bold leading-snug text-[#6b1d2b]"
+        : "text-[14px] font-semibold leading-snug text-[#6b1d2b]";
+    return <div key={index} className={headingClass}>{renderInlineMarkdown(heading[2])}</div>;
+  }
+
+  if (/^(?:-{3,}|\*{3,})$/.test(line.trim())) {
+    return <hr key={index} className="my-1 border-[#d8c8cb]" />;
+  }
+
+  const bullet = line.match(/^(\s*)[-*+]\s+(.*)$/);
+  if (bullet) {
+    const indent = Math.min(4, bullet[1].length);
+    return (
+      <div key={index} className="flex items-start gap-2 leading-[1.6]" style={{ paddingLeft: indent * 12 }}>
+        <span aria-hidden="true" className="shrink-0 text-[#6b1d2b]">•</span>
+        <span>{renderInlineMarkdown(bullet[2])}</span>
+      </div>
+    );
+  }
+
+  const numbered = line.match(/^(\s*)(\d+(?:\.\d+)*[.)]?)\s+(.+)$/);
+  if (numbered) {
+    const indent = Math.min(4, numbered[1].length);
+    return (
+      <div key={index} className="flex items-start gap-2 leading-[1.6]" style={{ paddingLeft: indent * 12 }}>
+        <span className="min-w-7 shrink-0 font-semibold text-[#6b1d2b]">{numbered[2]}</span>
+        <span>{renderInlineMarkdown(numbered[3])}</span>
+      </div>
+    );
+  }
+
+  return <div key={index} className="leading-[1.6]">{renderInlineMarkdown(line)}</div>;
+});
 
 const paginateContent = (text: string, fontSize: number, capacities: PageCapacities) => {
   const canvas = document.createElement("canvas");
@@ -30,57 +94,12 @@ const paginateContent = (text: string, fontSize: number, capacities: PageCapacit
   context.font = `${fontSize}px serif`;
   const availableWidth = 794 - 68 * 2;
 
-  const lines = text.split("\n").flatMap((paragraph) => {
-    if (!paragraph) return [""];
-
-    const wrapped: string[] = [];
-    let line = "";
-    for (const word of paragraph.split(/\s+/)) {
-      let remainingWord = word;
-      while (remainingWord && context.measureText(remainingWord).width > availableWidth) {
-        let splitAt = 1;
-        while (
-          splitAt < remainingWord.length &&
-          context.measureText(remainingWord.slice(0, splitAt + 1)).width <= availableWidth
-        ) {
-          splitAt++;
-        }
-        if (line) {
-          wrapped.push(line);
-          line = "";
-        }
-        wrapped.push(remainingWord.slice(0, splitAt));
-        remainingWord = remainingWord.slice(splitAt);
-      }
-      const nextLine = line ? `${line} ${remainingWord}` : remainingWord;
-      if (line && context.measureText(nextLine).width > availableWidth) {
-        wrapped.push(line);
-        line = remainingWord;
-      } else if (remainingWord) {
-        line = nextLine;
-      }
-    }
-    wrapped.push(line);
-    return wrapped;
-  });
-
-  if (!text) return [""];
-
-  if (lines.length <= capacities.single) return [lines.join("\n")];
-
-  const pages: string[] = [];
-  let lineOffset = 0;
-  let pageIndex = 0;
-  while (lineOffset < lines.length) {
-    const remaining = lines.length - lineOffset;
-    const lastPage = remaining <= capacities.last;
-    const pageCapacity = pageIndex === 0 ? capacities.first : lastPage ? capacities.last : capacities.middle;
-    const pageLineCount = lastPage ? remaining : Math.min(pageCapacity, remaining);
-    pages.push(lines.slice(lineOffset, lineOffset + pageLineCount).join("\n"));
-    lineOffset += pageLineCount;
-    pageIndex++;
-  }
-  return pages;
+  return paginateDocumentText(
+    text,
+    capacities,
+    availableWidth,
+    (sample) => context.measureText(sample).width,
+  );
 };
 
 interface DocumentRow {
@@ -97,6 +116,104 @@ interface DocumentRow {
   updated_at: string;
 }
 
+interface StarterTemplate {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  title: string;
+  content: string;
+  secondPartySignature: boolean;
+}
+
+const starterTemplates: StarterTemplate[] = [
+  {
+    id: "blank",
+    name: "Blank document",
+    category: "Start fresh",
+    description: "A clean page for your own writing or pasted content.",
+    title: "",
+    content: "",
+    secondPartySignature: false,
+  },
+  {
+    id: "mou",
+    name: "Memorandum of Understanding",
+    category: "Agreement",
+    description: "A structured starting point for a shared understanding.",
+    title: "Memorandum of Understanding",
+    content: `MEMORANDUM OF UNDERSTANDING
+
+This Memorandum of Understanding ("MOU") is made on the effective date below between the Company and the Shareholder.
+
+1. PURPOSE
+The parties intend to work together toward the following purpose:
+____________________________________________________________________
+
+2. SCOPE AND RESPONSIBILITIES
+Company responsibilities: __________________________________________
+Shareholder responsibilities: ______________________________________
+
+3. TERM AND REVIEW
+Effective date: __________________________
+Review or end date: _______________________
+
+4. AMENDMENTS
+Any changes to this MOU should be agreed in writing by both parties.
+
+5. ACKNOWLEDGEMENT
+The parties confirm their understanding by signing below.`,
+    secondPartySignature: true,
+  },
+  {
+    id: "report",
+    name: "Business report",
+    category: "Report",
+    description: "Organize findings, outcomes, and recommended next steps.",
+    title: "Business Report",
+    content: `BUSINESS REPORT
+
+Reporting period: _________________________
+Prepared for: _____________________________
+
+1. EXECUTIVE SUMMARY
+Summarize the purpose, key findings, and main outcome.
+
+2. BACKGROUND
+Provide the context and relevant information.
+
+3. FINDINGS
+Describe the results, observations, or analysis.
+
+4. RECOMMENDATIONS
+List recommended actions and owners.
+
+5. NEXT STEPS
+Set out the next steps, responsible parties, and target dates.`,
+    secondPartySignature: false,
+  },
+  {
+    id: "letter",
+    name: "Formal letter",
+    category: "Correspondence",
+    description: "A polished business letter with recipient details.",
+    title: "Formal Letter",
+    content: `Recipient name: ________________________
+Recipient title / organization: __________
+Address: ________________________________
+
+Dear ________________________________,
+
+Write your message here.
+
+Yours sincerely,
+
+Your name: ______________________________
+Your position: ___________________________`,
+    secondPartySignature: false,
+  },
+];
+
 export default function DocumentProcessing() {
   const { toast } = useToast();
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
@@ -110,6 +227,8 @@ export default function DocumentProcessing() {
   const [secondPartyTitle, setSecondPartyTitle] = useState("");
   const [documentDate, setDocumentDate] = useState(todayIso());
   const [content, setContent] = useState("");
+  const [studioStep, setStudioStep] = useState<"start" | "editor">("start");
+  const [mobilePanel, setMobilePanel] = useState<"edit" | "preview">("edit");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -118,7 +237,9 @@ export default function DocumentProcessing() {
   const pageBodyRefs = useRef<Array<HTMLDivElement | null>>([]);
   const pageFooterRefs = useRef<Array<HTMLElement | null>>([]);
   const pageSignatureRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const [previewScale, setPreviewScale] = useState(0.8);
+  const [fitPreviewScale, setFitPreviewScale] = useState(0.8);
+  const [previewZoom, setPreviewZoom] = useState("fit");
+  const previewScale = previewZoom === "fit" ? fitPreviewScale : Number(previewZoom) / 100;
   const contentFontSize = content.length > 2200 ? 13 : content.length > 1400 ? 14 : 15;
   const [pageCapacities, setPageCapacities] = useState<PageCapacities>({
     first: 25,
@@ -126,17 +247,27 @@ export default function DocumentProcessing() {
     last: 22,
     single: 22,
   });
+  const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const contentSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const contentPages = paginateContent(content, contentFontSize, pageCapacities);
   const pageCount = contentPages.length;
+  const showGeneratedSignatures = Boolean(writerName.trim() || writerTitle.trim() || secondPartySignature);
+
+  const rememberContentSelection = (textarea: HTMLTextAreaElement) => {
+    contentSelectionRef.current = {
+      start: textarea.selectionStart,
+      end: textarea.selectionEnd,
+    };
+  };
 
   const fetchDocuments = useCallback(async () => {
     try {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("processed_documents")
         .select("*")
         .order("updated_at", { ascending: false });
       if (error) throw error;
-      setDocuments((data || []).map((document: any) => ({
+      setDocuments((data || []).map((document) => ({
         id: document.id,
         title: document.title || "",
         reference: document.reference || "",
@@ -164,7 +295,7 @@ export default function DocumentProcessing() {
   useEffect(() => {
     const container = previewContainerRef.current;
     if (!container) return;
-    const updateScale = () => setPreviewScale(Math.min(1, Math.max(0.28, (container.clientWidth - 32) / 794)));
+    const updateScale = () => setFitPreviewScale(Math.min(1, Math.max(0.28, (container.clientWidth - 32) / 794)));
     updateScale();
     const observer = new ResizeObserver(updateScale);
     observer.observe(container);
@@ -180,16 +311,20 @@ export default function DocumentProcessing() {
 
         const text = body.firstElementChild;
         if (!(text instanceof HTMLElement)) return null;
-        const lineHeight = Number.parseFloat(window.getComputedStyle(text).lineHeight);
+        const textStyle = window.getComputedStyle(text);
+        const fontSize = Number.parseFloat(textStyle.fontSize);
+        if (!Number.isFinite(fontSize) || fontSize <= 0) return null;
+        const lineHeight = resolveDocumentLineHeight(textStyle.lineHeight, fontSize);
         const bodyTop = body.getBoundingClientRect().top;
         const footerTop = footer.getBoundingClientRect().top;
         const signature = pageSignatureRefs.current[pageIndex];
-        const signatureSpace = signature
-          ? signature.getBoundingClientRect().height +
-            Number.parseFloat(window.getComputedStyle(signature).marginTop) * previewScale
+        const signatureMarginTop = signature
+          ? Number.parseFloat(window.getComputedStyle(signature).marginTop)
           : 0;
+        const signatureSpace = (signature?.getBoundingClientRect().height ?? 0) +
+          (Number.isFinite(signatureMarginTop) ? signatureMarginTop * previewScale : 0);
         const availableHeight = (footerTop - bodyTop - signatureSpace) / previewScale;
-        return Math.max(1, Math.floor((availableHeight - lineHeight) / lineHeight));
+        return calculatePageLineCapacity(availableHeight, lineHeight);
       };
 
       const firstCapacity = getCapacity(0);
@@ -198,6 +333,7 @@ export default function DocumentProcessing() {
         : firstCapacity === null ? null : firstCapacity + 3;
       const lastCapacity = getCapacity(pageCount - 1);
       if (firstCapacity === null || middleCapacity === null || lastCapacity === null) return;
+      if (![firstCapacity, middleCapacity, lastCapacity].every(Number.isFinite)) return;
 
       const nextCapacities = {
         first: firstCapacity,
@@ -221,10 +357,11 @@ export default function DocumentProcessing() {
     pageFooterRefs.current.forEach((element) => { if (element) observer.observe(element); });
     pageSignatureRefs.current.forEach((element) => { if (element) observer.observe(element); });
     return () => observer.disconnect();
-  }, [pageCount, previewScale, title, reference, documentDate, writerName, writerTitle, secondPartySignature, secondPartyName, secondPartyTitle, contentFontSize]);
+  }, [pageCount, previewScale, mobilePanel, title, reference, documentDate, writerName, writerTitle, secondPartySignature, secondPartyName, secondPartyTitle, contentFontSize]);
 
   const newDocument = () => {
     const year = new Date().getFullYear();
+    contentSelectionRef.current = null;
     setDocumentId(null);
     setTitle("");
     setReference(`PHU/${year}/${String(documents.length + 1).padStart(3, "0")}`);
@@ -235,6 +372,80 @@ export default function DocumentProcessing() {
     setSecondPartyTitle("");
     setDocumentDate(todayIso());
     setContent("");
+    setStudioStep("start");
+  };
+
+  const applyStarterTemplate = (template: StarterTemplate) => {
+    if ((documentId || title.trim() || content.trim()) && !window.confirm("Replace the current document with this template?")) {
+      return;
+    }
+
+    if (documentId) {
+      const year = new Date().getFullYear();
+      setReference(`PHU/${year}/${String(documents.length + 1).padStart(3, "0")}`);
+      setDocumentDate(todayIso());
+    }
+    contentSelectionRef.current = null;
+    setDocumentId(null);
+    setTitle(template.title);
+    setSecondPartySignature(template.secondPartySignature);
+    setSecondPartyName("");
+    setSecondPartyTitle("");
+    setContent(template.content);
+    setStudioStep("editor");
+    requestAnimationFrame(() => {
+      const textarea = contentTextareaRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      const blankStart = template.content.indexOf("________");
+      const blankLength = blankStart < 0
+        ? 0
+        : template.content.slice(blankStart).match(/^_+/)?.[0].length ?? 0;
+      if (blankStart >= 0 && blankLength > 0) {
+        textarea.setSelectionRange(blankStart, blankStart + blankLength);
+      }
+      rememberContentSelection(textarea);
+    });
+  };
+
+  const openDocument = (item: DocumentRow) => {
+    contentSelectionRef.current = null;
+    setDocumentId(item.id);
+    setTitle(item.title || "");
+    setReference(item.reference || "");
+    setWriterName(item.writer_name || "");
+    setWriterTitle(item.writer_title || "");
+    setSecondPartySignature(item.second_party_signature);
+    setSecondPartyName(item.second_party_name);
+    setSecondPartyTitle(item.second_party_title);
+    setDocumentDate(item.document_date || todayIso());
+    setContent(item.content || "");
+    setStudioStep("editor");
+  };
+
+  const addTextField = () => {
+    const textarea = contentTextareaRef.current;
+    const previousSelection = textarea && document.activeElement === textarea
+      ? { start: textarea.selectionStart, end: textarea.selectionEnd }
+      : contentSelectionRef.current;
+    const selectionStart = previousSelection?.start ?? content.length;
+    const selectionEnd = previousSelection?.end ?? selectionStart;
+    const label = window.prompt("Text field label", "Answer");
+    if (label === null) return;
+
+    const insertion = insertTextField(content, selectionStart, selectionEnd, label);
+    if (!insertion) {
+      toast({ title: "Text field label required", variant: "destructive" });
+      return;
+    }
+
+    setContent(insertion.content);
+    requestAnimationFrame(() => {
+      const currentTextarea = contentTextareaRef.current;
+      currentTextarea?.focus();
+      currentTextarea?.setSelectionRange(insertion.selectionStart, insertion.selectionEnd);
+      if (currentTextarea) rememberContentSelection(currentTextarea);
+    });
   };
 
   const saveDocument = async () => {
@@ -251,24 +462,23 @@ export default function DocumentProcessing() {
       setSaving(true);
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
-      const db = supabase as any;
       let saved: DocumentRow[] | null = null;
 
       if (documentId) {
         const payload = { title: title.trim(), reference: reference.trim(), writer_name: writerName.trim(), writer_title: writerTitle.trim(), second_party_signature: secondPartySignature, second_party_name: secondPartyName.trim(), second_party_title: secondPartyTitle.trim(), document_date: documentDate, content, updated_at: new Date().toISOString() };
-        let result = await db.from("processed_documents").update(payload).eq("id", documentId).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,document_date,content,updated_at");
+        let result = await supabase.from("processed_documents").update(payload).eq("id", documentId).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,document_date,content,updated_at");
         if (result.error && /document_date/i.test(result.error.message || "")) {
           const { document_date: _documentDate, ...legacyPayload } = payload;
-          result = await db.from("processed_documents").update(legacyPayload).eq("id", documentId).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,content,updated_at");
+          result = await supabase.from("processed_documents").update(legacyPayload).eq("id", documentId).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,content,updated_at");
         }
         if (result.error) throw result.error;
         saved = result.data;
       } else {
         const payload = { title: title.trim(), reference: reference.trim(), writer_name: writerName.trim(), writer_title: writerTitle.trim(), second_party_signature: secondPartySignature, second_party_name: secondPartyName.trim(), second_party_title: secondPartyTitle.trim(), document_date: documentDate, content, created_by: userData.user?.id };
-        let result = await db.from("processed_documents").insert(payload).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,document_date,content,updated_at");
+        let result = await supabase.from("processed_documents").insert(payload).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,document_date,content,updated_at");
         if (result.error && /document_date/i.test(result.error.message || "")) {
           const { document_date: _documentDate, ...legacyPayload } = payload;
-          result = await db.from("processed_documents").insert(legacyPayload).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,content,updated_at");
+          result = await supabase.from("processed_documents").insert(legacyPayload).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,content,updated_at");
         }
         if (result.error) throw result.error;
         saved = result.data;
@@ -293,7 +503,7 @@ export default function DocumentProcessing() {
     if (documentId === id) newDocument();
 
     try {
-      const { error } = await (supabase as any).from("processed_documents").delete().eq("id", id);
+      const { error } = await supabase.from("processed_documents").delete().eq("id", id);
       if (error) throw error;
       toast({ title: "Document deleted" });
     } catch (error) {
@@ -334,7 +544,6 @@ export default function DocumentProcessing() {
           useCORS: true,
           logging: false,
           onclone: (clonedDocument) => {
-            clonedDocument.querySelectorAll(".a4-page-number").forEach((label) => label.remove());
             const clonedPage = clonedDocument.querySelector(`[data-page-index="${index}"]`);
             clonedPage?.classList.remove("shadow-xl");
           },
@@ -380,20 +589,9 @@ export default function DocumentProcessing() {
           transformOrigin: "top left",
         }}
       >
-        <img src="/SubMark%20Logo%20Transparent%20Burgandy.png" alt="" className="pointer-events-none absolute left-1/2 top-1/2 z-0 h-[430px] w-[430px] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.12]" />
+        <PearlDocumentWatermark />
         <div className="relative z-10 flex h-full flex-col px-[68px] py-[58px]">
-          <header className="flex items-center gap-5 border-b-2 border-[#6b1d2b] pb-4">
-            <img src="/Primary%20Logo%20Transparent%20Burgandy.png" alt="Pearl Hijja and Umrah Services" className="h-[92px] w-[92px] shrink-0 object-contain" />
-            <div className="flex-1 text-center">
-              <div className="text-[28px] font-bold leading-tight text-[#6b1d2b]">Pearl Hijja &amp; Umrah Services</div>
-              <div className="mt-1 text-sm italic text-[#6f5a5e]">Travel with confidence</div>
-              <div className="mt-2 text-[13px] leading-[1.55] text-[#2b1a1e]">
-                <div><b className="text-[#6b1d2b]">Location:</b> Liberty Tower, Kampala Road, Opposite King Fahad Plaza</div>
-                <div><b className="text-[#6b1d2b]">Office:</b> Level 4, Room B09 · Kampala, Uganda</div>
-                <div><b className="text-[#6b1d2b]">Contact:</b> 0705447319 · 0702184524 · 0756505926</div>
-              </div>
-            </div>
-          </header>
+          <PearlDocumentHeader />
 
           {pageIndex === 0 && (
             <>
@@ -409,11 +607,11 @@ export default function DocumentProcessing() {
             className={`${pageIndex === 0 ? "mt-4" : "mt-5"} min-h-0 overflow-hidden text-[15px] font-serif leading-[1.6]`}
             style={{ maxHeight: bodyLineCapacity * contentFontSize * 1.6 }}
           >
-            <div className="whitespace-pre-wrap break-words" style={{ fontSize: contentFontSize }}>
-              {pageContent || "Your document text will appear here."}
+            <div className="break-words" style={{ fontSize: contentFontSize }}>
+              {renderDocumentLines(pageContent || "Your document text will appear here.")}
             </div>
           </div>
-          {pageIndex === pageCount - 1 && (
+          {pageIndex === pageCount - 1 && showGeneratedSignatures && (
             <div
               ref={(element) => { pageSignatureRefs.current[pageIndex] = element; }}
               id="a4-document-preview-signatures"
@@ -434,21 +632,19 @@ export default function DocumentProcessing() {
               )}
             </div>
           )}
-          <footer
-            ref={(element) => { pageFooterRefs.current[pageIndex] = element; }}
-            className="absolute bottom-[58px] left-[68px] right-[68px] flex justify-between border-t-2 border-[#6b1d2b] pt-3 text-[11px] text-[#6f5a5e]"
-          >
-            <span>Liberty Tower, Kampala Road, Opposite King Fahad Plaza</span><span>www.pearlhijjaandumrah.com</span>
-          </footer>
+          <PearlDocumentFooter
+            pageIndex={pageIndex}
+            pageCount={pageCount}
+            footerRef={(element) => { pageFooterRefs.current[pageIndex] = element; }}
+          />
         </div>
       </article>
-      <span data-html2canvas-ignore className="a4-page-number absolute bottom-1 right-2 text-[10px] text-slate-400">Page {pageIndex + 1} of {pageCount}</span>
     </div>
   );
   };
 
   return (
-    <AdminLayout title="Document Processing" description="Write, preview and print A4 documents">
+    <AdminLayout title="Document Creator" description="Create and export branded A4 documents">
       <style>{`
         @media print {
           @page { size: A4; margin: 0; }
@@ -456,7 +652,7 @@ export default function DocumentProcessing() {
           body * { visibility: hidden !important; }
           #a4-document-preview-pages, #a4-document-preview-pages * { visibility: visible !important; }
           #a4-document-preview-pages { position: absolute !important; left: 0 !important; top: 0 !important; display: block !important; width: 794px !important; margin: 0 !important; padding: 0 !important; }
-          #a4-document-preview-card { position: static !important; overflow: visible !important; padding: 0 !important; }
+          #a4-document-preview-card { position: static !important; overflow: visible !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
           #a4-document-preview-card > :not(#a4-document-preview-viewport) { display: none !important; }
           #a4-document-preview-viewport { position: static !important; display: block !important; height: auto !important; overflow: visible !important; padding: 0 !important; }
           .a4-preview-page { display: block !important; width: 210mm !important; height: 297mm !important; margin: 0 !important; box-shadow: none !important; break-after: page; page-break-after: always; }
@@ -467,84 +663,300 @@ export default function DocumentProcessing() {
           #a4-document-preview-signatures { break-inside: avoid; page-break-inside: avoid; }
         }
       `}</style>
-      <div className="mb-4 flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center">
-          <span className="shrink-0 text-sm font-medium text-muted-foreground">Saved documents</span>
-          <Select value={documentId || "new"} onValueChange={(value) => { if (value === "new") { newDocument(); return; } const item = documents.find((document) => document.id === value); if (!item) return; setDocumentId(item.id); setTitle(item.title || ""); setReference(item.reference || ""); setWriterName(item.writer_name || ""); setWriterTitle(item.writer_title || ""); setSecondPartySignature(item.second_party_signature); setSecondPartyName(item.second_party_name); setSecondPartyTitle(item.second_party_title); setDocumentDate(item.document_date || todayIso()); setContent(item.content || ""); }}>
-            <SelectTrigger className="w-full sm:w-[320px]"><SelectValue placeholder={loading ? "Loading documents..." : "Select a document"} /></SelectTrigger>
-            <SelectContent><SelectItem value="new">Create new document</SelectItem>{documents.map((item) => <SelectItem key={item.id} value={item.id}>{item.title}</SelectItem>)}</SelectContent>
-          </Select>
+      {studioStep === "start" ? (
+        <div className="mx-auto max-w-6xl space-y-5">
+          <section className="overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-card via-card to-primary/[0.04] shadow-sm">
+            <div className="flex flex-wrap items-end justify-between gap-5 p-5 sm:p-8">
+              <div className="max-w-3xl">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Pearl document studio · Step 1 of 2</p>
+                <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">Start with a structure</h2>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">
+                  Choose a starting point. Your writing workspace and live A4 preview will open on the next screen.
+                </p>
+              </div>
+              {(documentId || title.trim() || content.trim()) && (
+                <Button type="button" variant="outline" onClick={() => setStudioStep("editor")}>
+                  Continue editing
+                </Button>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-6">
+            <div className="mb-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Start with a structure</p>
+              <h3 className="mt-1 text-xl font-semibold">Choose a starting point</h3>
+              <p className="mt-1 text-sm text-muted-foreground">Templates are editable. You can paste your own text at any time.</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {starterTemplates.map((template, index) => (
+                <button
+                  key={template.id}
+                  type="button"
+                  onClick={() => applyStarterTemplate(template)}
+                  className="group flex min-h-48 flex-col rounded-xl border border-border/70 bg-background p-5 text-left transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="mb-5 grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                    <FileText className="h-5 w-5" />
+                  </span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">{template.category}</span>
+                  <span className="mt-1 font-semibold">{template.name}</span>
+                  <span className="mt-2 flex-1 text-sm leading-relaxed text-muted-foreground">{template.description}</span>
+                  <span className="mt-4 text-xs font-semibold text-primary">Start with this <span aria-hidden="true">→</span></span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {documents.length > 0 && (
+            <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-6">
+              <div className="mb-4 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Your library</p>
+                  <h3 className="mt-1 text-lg font-semibold">Continue a saved document</h3>
+                </div>
+                {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+              </div>
+              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                {documents.slice(0, 3).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openDocument(item)}
+                    className="flex items-center gap-3 rounded-xl border border-border/70 bg-background p-4 text-left transition hover:border-primary/35 hover:bg-primary/[0.025]"
+                  >
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{item.title || "Untitled document"}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        Updated {new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(item.updated_at))}
+                      </span>
+                    </span>
+                    <span aria-hidden="true" className="text-primary">→</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
-        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={newDocument}>New document</Button>{documentId && <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" disabled={deletingId === documentId} onClick={() => deleteDocument(documentId)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}</div>
-      </div>
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(360px,0.9fr)_minmax(420px,1.1fr)]">
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">Write document</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Document title</label>
-                <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Confirmation of Umrah Package Booking" className="text-base font-medium" />
+      ) : (
+        <>
+          <section className="mb-4 space-y-3 rounded-xl border border-border/70 bg-card p-3 shadow-sm sm:mb-5 sm:p-4">
+            <div className="flex items-center gap-2">
+              <Button type="button" size="sm" variant="ghost" className="-ml-2 shrink-0 px-2" onClick={() => setStudioStep("start")}>
+                <ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Start page</span><span className="sm:hidden">Back</span>
+              </Button>
+              <div className="min-w-0 flex-1 px-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-primary sm:text-[11px]">Step 2 of 2 · Editor</p>
+                <p className="truncate text-sm font-semibold">{title || "Untitled document"}</p>
               </div>
+              <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={newDocument}>
+                <Plus className="h-4 w-4" /><span className="hidden sm:inline">New</span>
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Select value={documentId ?? undefined} onValueChange={(value) => {
+                const item = documents.find((document) => document.id === value);
+                if (item) openDocument(item);
+              }}>
+                <SelectTrigger className="col-span-2 w-full bg-background sm:col-span-1 sm:w-[210px]" aria-label="Open saved document">
+                  <SelectValue placeholder={loading ? "Loading documents..." : "Open saved document"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {documents.map((item) => <SelectItem key={item.id} value={item.id}>{item.title || "Untitled document"}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Button type="button" size="sm" className="w-full sm:w-auto" onClick={saveDocument} disabled={saving}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                {saving ? "Saving..." : "Save"}
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" onClick={downloadPdf} disabled={downloadingPdf}>
+                {downloadingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {downloadingPdf ? "Creating..." : "Export PDF"}
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => window.print()}>
+                <Printer className="h-4 w-4" />Print
+              </Button>
+              {documentId && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="w-full text-destructive hover:text-destructive sm:ml-auto sm:w-auto"
+                  disabled={deletingId === documentId}
+                  onClick={() => deleteDocument(documentId)}
+                >
+                  <Trash2 className="h-4 w-4" />Delete
+                </Button>
+              )}
+            </div>
+          </section>
+
+          <div className="mb-4 xl:hidden">
+            <Tabs value={mobilePanel} onValueChange={(value) => setMobilePanel(value === "preview" ? "preview" : "edit")}>
+              <TabsList className="grid h-11 w-full grid-cols-2 rounded-xl border border-border/70 bg-card p-1">
+                <TabsTrigger value="edit" className="rounded-lg">Edit document</TabsTrigger>
+                <TabsTrigger value="preview" className="rounded-lg">Preview · {pageCount} {pageCount === 1 ? "page" : "pages"}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+
+          <div className="grid min-w-0 items-start gap-4 xl:gap-5 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+        <Card className={`min-w-0 overflow-hidden border-border/70 shadow-sm ${mobilePanel === "edit" ? "block" : "hidden xl:block"}`}>
+          <CardHeader className="border-b bg-muted/20 px-3 py-3.5 sm:px-6 sm:py-4">
+            <div className="flex items-center gap-3">
+              <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">01</span>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">RE</label>
-                <Input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. PHU/HR/2025/042" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Writer name</label>
-                <Input value={writerName} onChange={(event) => setWriterName(event.target.value)} placeholder="Full name" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Writer title</label>
-                <Input value={writerTitle} onChange={(event) => setWriterTitle(event.target.value)} placeholder="e.g. Managing Director" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Document date</label>
-                <Input type="date" value={documentDate} onChange={(event) => setDocumentDate(event.target.value)} />
+                <CardTitle className="text-base">Build your document</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">Set the details, draft freely, and shape the sign-off.</p>
               </div>
             </div>
-            <div className="space-y-3 rounded-md border p-3">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Checkbox id="second-party-signature" checked={secondPartySignature} onCheckedChange={(checked) => setSecondPartySignature(checked === true)} />
-                <label htmlFor="second-party-signature" className="cursor-pointer">Include second-party signature</label>
+          </CardHeader>
+          <CardContent className="space-y-5 p-3 sm:space-y-6 sm:p-6">
+            <div className="space-y-3 sm:space-y-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Document details</p>
+              <div className="space-y-2">
+                <Label htmlFor="document-title">Document title</Label>
+                <Input id="document-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Memorandum of Understanding" className="font-medium" />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="document-reference">Reference</Label>
+                  <Input id="document-reference" value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. PHU/HR/2026/042" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="document-date">Document date</Label>
+                  <Input id="document-date" type="date" value={documentDate} onChange={(event) => setDocumentDate(event.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="writer-name">Prepared by</Label>
+                  <Input id="writer-name" value={writerName} onChange={(event) => setWriterName(event.target.value)} placeholder="Full name" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="writer-title">Position / title</Label>
+                  <Input id="writer-title" value={writerTitle} onChange={(event) => setWriterTitle(event.target.value)} placeholder="e.g. Managing Director" />
+                </div>
+              </div>
+            </div>
+
+            <section className="space-y-3 border-t pt-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">Compose</p>
+                  <h3 id="document-body-title" className="text-sm font-semibold">Document body</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Paste or type freely. Insert labeled fill-in fields anywhere.</p>
+                </div>
+                <span className="shrink-0 rounded-full border bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground">
+                  {content.length.toLocaleString()} characters
+                </span>
+              </div>
+              <Textarea
+                id="document-content"
+                aria-labelledby="document-body-title"
+                ref={contentTextareaRef}
+                value={content}
+                onChange={(event) => {
+                  setContent(event.target.value);
+                  rememberContentSelection(event.target);
+                }}
+                onSelect={(event) => rememberContentSelection(event.currentTarget)}
+                onClick={(event) => rememberContentSelection(event.currentTarget)}
+                onKeyUp={(event) => rememberContentSelection(event.currentTarget)}
+                placeholder="Type or paste your document text here..."
+                className="min-h-[45vh] max-h-[65vh] resize-y rounded-xl border-border/70 bg-background px-3 py-3 font-serif text-base leading-7 shadow-sm placeholder:font-sans placeholder:text-sm sm:min-h-[380px] sm:px-4"
+              />
+              <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+                  <TextCursorInput className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  Place the cursor in your text. The inserted blank is selected for immediate typing.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0 border-primary/20 bg-background hover:bg-primary/5 hover:text-primary"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={addTextField}
+                >
+                  <TextCursorInput className="mr-2 h-4 w-4" />
+                  Insert text field
+                </Button>
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-border/70 bg-muted/10 p-4">
+              <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">Sign-off</p>
+              <div className="flex items-start gap-3">
+                <Checkbox id="second-party-signature" checked={secondPartySignature} onCheckedChange={(checked) => setSecondPartySignature(checked === true)} className="mt-0.5" />
+                <div className="space-y-1">
+                  <Label htmlFor="second-party-signature" className="cursor-pointer text-sm font-semibold">Include a second-party signature block</Label>
+                  <p className="text-xs leading-relaxed text-muted-foreground">Add the other party's name and position to the document ending.</p>
+                </div>
               </div>
               {secondPartySignature && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Second party name</label>
-                    <Input value={secondPartyName} onChange={(event) => setSecondPartyName(event.target.value)} placeholder="Full name" />
+                <div className="mt-4 grid gap-4 border-t pt-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="second-party-name">Second-party name</Label>
+                    <Input id="second-party-name" value={secondPartyName} onChange={(event) => setSecondPartyName(event.target.value)} placeholder="Full name" />
                   </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Second party title</label>
-                    <Input value={secondPartyTitle} onChange={(event) => setSecondPartyTitle(event.target.value)} placeholder="e.g. Client" />
+                  <div className="space-y-2">
+                    <Label htmlFor="second-party-title">Position / title</Label>
+                    <Input id="second-party-title" value={secondPartyTitle} onChange={(event) => setSecondPartyTitle(event.target.value)} placeholder="e.g. Client representative" />
                   </div>
                 </div>
               )}
-            </div>
-            <Textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="Type or paste your document text here..." className="min-h-[180px] max-h-[360px] resize-y font-serif text-base leading-7 sm:min-h-[240px] lg:min-h-[280px]" />
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <Button onClick={saveDocument} disabled={saving}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save</Button>
-              <Button type="button" variant="outline" onClick={downloadPdf} disabled={downloadingPdf}>
-                {downloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                {downloadingPdf ? "Creating PDF..." : "Download PDF"}
-              </Button>
-              <Button type="button" variant="outline" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print A4</Button>
-            </div>
+            </section>
+
+            <p className="border-t pt-4 text-xs text-muted-foreground">
+              Your draft stays flexible: paste complete sections, edit any text, or insert fill-in fields as you go.
+            </p>
           </CardContent>
         </Card>
 
-        <Card id="a4-document-preview-card" className="min-w-0 overflow-hidden bg-slate-100 p-3 dark:bg-slate-900 sm:p-4 lg:col-span-2 2xl:col-span-1">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-medium"><Eye className="h-4 w-4" />A4 preview</div>
-            <span className="rounded-full bg-white px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm dark:bg-slate-800">Fit to screen</span>
+        <Card id="a4-document-preview-card" className={`min-w-0 overflow-hidden border-border/70 shadow-sm xl:sticky xl:top-20 ${mobilePanel === "preview" ? "block" : "hidden xl:block"}`}>
+          <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 border-b bg-muted/20 px-3 py-3.5 sm:gap-3 sm:px-6 sm:py-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                <Eye className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <CardTitle className="text-base">A4 preview</CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">Live layout with Pearl branding</p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full border border-primary/15 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary">
+              {pageCount} {pageCount === 1 ? "page" : "pages"}
+            </span>
+          </CardHeader>
+          <div className="flex items-center justify-between gap-2 px-3 py-2.5 text-[11px] text-muted-foreground sm:px-5 sm:py-3 sm:text-xs">
+            <span className="shrink-0">Paper size: A4</span>
+            <Select value={previewZoom} onValueChange={setPreviewZoom}>
+              <SelectTrigger className="h-9 w-[170px] bg-background text-xs" aria-label="Preview zoom">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="fit">Fit to screen · {Math.round(fitPreviewScale * 100)}%</SelectItem>
+                <SelectItem value="50">50%</SelectItem>
+                <SelectItem value="75">75%</SelectItem>
+                <SelectItem value="80">80%</SelectItem>
+                <SelectItem value="100">100%</SelectItem>
+                <SelectItem value="125">125%</SelectItem>
+                <SelectItem value="150">150%</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <div id="a4-document-preview-viewport" ref={previewContainerRef} className="flex justify-center overflow-auto rounded-lg bg-slate-200/70 p-4 dark:bg-slate-950/40">
+          <div id="a4-document-preview-viewport" ref={previewContainerRef} className="flex min-h-[60vh] justify-center overflow-auto border-y bg-muted/30 p-2.5 sm:min-h-[640px] sm:p-5">
             <div id="a4-document-preview-pages" className="flex flex-col items-center gap-4">
               {contentPages.map((pageContent, pageIndex) => renderPreviewPage(pageIndex, pageContent))}
             </div>
           </div>
         </Card>
       </div>
+        </>
+      )}
     </AdminLayout>
   );
 }

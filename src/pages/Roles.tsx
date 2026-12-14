@@ -44,15 +44,14 @@ export default function Roles() {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const db = supabase as any;
       const [{ data: rolesData, error: rolesError }, profilesResult] = await Promise.all([
-        db.from('user_roles').select('user_id, role').order('user_id'),
-        db.from('profiles').select('user_id, email, display_name, approval_status, requested_role').order('user_id'),
+        supabase.from('user_roles').select('user_id, role').order('user_id'),
+        supabase.from('profiles').select('user_id, email, display_name, approval_status, requested_role').order('user_id'),
       ]);
       let profilesData = profilesResult.data;
       let profilesError = profilesResult.error;
       if (profilesError) {
-        const legacyProfiles = await db.from('profiles').select('user_id, email, display_name').order('user_id');
+        const legacyProfiles = await supabase.from('profiles').select('user_id, email, display_name').order('user_id');
         profilesData = legacyProfiles.data;
         profilesError = legacyProfiles.error;
       }
@@ -150,7 +149,7 @@ export default function Roles() {
   const approveUser = async (userId: string, requestedRole?: string | null) => {
     try {
       setSaving(userId);
-      const { error } = await (supabase as any).rpc('approve_user_account', {
+      const { error } = await supabase.rpc('approve_user_account', {
         target_user_id: userId,
         approved_role: requestedRole || null,
       });
@@ -172,7 +171,7 @@ export default function Roles() {
   const rejectUser = async (userId: string) => {
     try {
       setSaving(userId);
-      const { error } = await (supabase as any).rpc('reject_user_account', { target_user_id: userId });
+      const { error } = await supabase.rpc('reject_user_account', { target_user_id: userId });
       if (error) throw error;
       setRows(currentRows => currentRows.map(row => row.user_id === userId
         ? { ...row, approval_status: 'rejected', role: null }

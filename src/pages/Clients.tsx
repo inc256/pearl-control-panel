@@ -1,6 +1,7 @@
 import ProtectedPage from "@/components/layout/ProtectedPage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ResponsiveCurrency } from "@/components/ui/ResponsiveCurrency";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -79,6 +81,7 @@ export default function Clients() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [isCreateClientOpen, setIsCreateClientOpen] = useState(false);
   const [generatingAppId, setGeneratingAppId] = useState(false);
   const [selectedClientPayments, setSelectedClientPayments] = useState<Payment[]>([]);
   const [selectedClientName, setSelectedClientName] = useState('');
@@ -127,6 +130,7 @@ export default function Clients() {
           status: parsed.status ?? prev.status,
         }));
         setEditingId(null);
+        setIsCreateClientOpen(true);
       } catch (error) {
         console.error('Failed to parse client prefill data:', error);
       } finally {
@@ -167,8 +171,8 @@ export default function Clients() {
         const totalPaid = clientPayments.reduce((sum, p) => sum + ((p.total || 0) - (p.discount || 0)), 0);
         const packageInfo = Array.isArray(client.packages) ? client.packages[0] : client.packages;
         const packagePrice = packageInfo?.price ?? 0;
-        const discountAmount = Number((client as any).discount_amount || 0);
-        const additionalAmount = Number((client as any).additional_amount || 0);
+        const discountAmount = Number(client.discount_amount || 0);
+        const additionalAmount = Number(client.additional_amount || 0);
         const packageTotal = calculateClientPackageTotal(packagePrice, discountAmount, additionalAmount);
         const balance = packageTotal - totalPaid;
         
@@ -350,7 +354,7 @@ export default function Clients() {
 
         if (duplicateError) throw duplicateError;
 
-        const hasDuplicate = (existingClients || []).some((client: any) => {
+        const hasDuplicate = (existingClients || []).some((client) => {
           const sameFirstName = (client.first_name || '').toLowerCase() === clientData.first_name.toLowerCase();
           const sameLastName = (client.second_name || '').toLowerCase() === clientData.second_name.toLowerCase();
           const samePackage = Number(client.package_id) === Number(clientData.package_id);
@@ -393,6 +397,7 @@ export default function Clients() {
         status: 'ready'
       });
       setError(null);
+      setIsCreateClientOpen(false);
       await fetchData();
       notifyDataChanged();
     } catch (error) {
@@ -410,7 +415,7 @@ export default function Clients() {
     if (!clientToDelete) return;
 
     try {
-      const { error: deleteError } = await (supabase.rpc as any)('delete_client_and_payments', {
+      const { error: deleteError } = await supabase.rpc('delete_client_and_payments', {
         p_client_id: clientToDelete.id
       });
 
@@ -440,8 +445,8 @@ export default function Clients() {
       address: client.address || '',
       app_id: client.app_id || '',
       package_id: client.package_id?.toString() || '',
-      discount_amount: String((client as any).discount_amount || 0),
-      additional_amount: String((client as any).additional_amount || 0),
+      discount_amount: String(client.discount_amount || 0),
+      additional_amount: String(client.additional_amount || 0),
       status: 'ready'
     });
   };
@@ -583,7 +588,7 @@ export default function Clients() {
 
   return (
     <ProtectedPage title="Clients" description="Manage client profiles, portal IDs, and readiness status">
-      {error && (
+      {error && !isCreateClientOpen && !editingId && (
         <div className="mb-4 sm:mb-6 p-3 sm:p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive flex items-center justify-between text-sm sm:text-base">
           <span className="flex-1">{error}</span>
           <button 
@@ -616,7 +621,7 @@ export default function Clients() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wider">Revenue</p>
-                <p className="text-lg sm:text-2xl font-bold text-primary truncate">UGX {totalRevenue.toLocaleString()}</p>
+                <p className="text-lg sm:text-2xl font-bold text-primary truncate"><ResponsiveCurrency amount={totalRevenue} /></p>
               </div>
               <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-full bg-primary/10 flex items-center justify-center">
                 <DollarSign className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
@@ -630,7 +635,7 @@ export default function Clients() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wider">Outstanding</p>
-                <p className="text-lg sm:text-2xl font-bold text-foreground truncate">UGX {totalBalance.toLocaleString()}</p>
+                <p className="text-lg sm:text-2xl font-bold text-foreground truncate"><ResponsiveCurrency amount={totalBalance} /></p>
               </div>
               <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-full bg-muted flex items-center justify-center">
                 <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground" />
@@ -654,29 +659,35 @@ export default function Clients() {
         </Card>
       </div>
 
-      {/* Add Client Form - Responsive */}
-      <div
-        className={editingId
-          ? "fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
-          : ""}
-        role={editingId ? "dialog" : undefined}
-        aria-modal={editingId ? true : undefined}
-        aria-labelledby={editingId ? "client-form-title" : undefined}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget && editingId) handleCancelEdit();
+      <Dialog
+        open={isCreateClientOpen || editingId !== null}
+        onOpenChange={(open) => {
+          if (open) {
+            if (!editingId) setIsCreateClientOpen(true);
+            setError(null);
+          } else if (editingId) {
+            handleCancelEdit();
+          } else {
+            setIsCreateClientOpen(false);
+            setError(null);
+          }
         }}
       >
-      <Card className={`mb-4 sm:mb-6 border-0 shadow-sm ${editingId ? 'max-h-[90vh] w-full max-w-3xl overflow-y-auto' : ''}`}>
-        <CardHeader className="border-b p-4 sm:p-6">
+      <DialogContent
+        id="client-form-dialog"
+        className="max-h-[90dvh] w-[calc(100vw-2rem)] max-w-5xl overflow-y-auto rounded-2xl p-0"
+      >
+      <Card className="border-0 shadow-none">
+        <CardHeader className="border-b p-4 pr-12 sm:p-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
-              <CardTitle id={editingId ? "client-form-title" : undefined} className="flex items-center gap-2 text-base sm:text-lg">
+              <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
                 <UserPlus className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
                 {editingId ? 'Update Client' : 'Add New Client'}
-              </CardTitle>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+              </DialogTitle>
+              <DialogDescription className="mt-1 text-xs sm:text-sm">
                 {clients.length} clients • {packages.length} packages
-              </p>
+              </DialogDescription>
             </div>
             {editingId && (
               <Button variant="outline" onClick={handleCancelEdit} className="shrink-0 text-sm h-9">
@@ -687,7 +698,7 @@ export default function Clients() {
           </div>
         </CardHeader>
         <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown}>
-          {editingId && error && (
+          {error && (
             <p role="alert" className="mx-4 mt-4 rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive sm:mx-6">
               {error}
             </p>
@@ -802,7 +813,7 @@ export default function Clients() {
                         <SelectItem key={pkg.id} value={pkg.id.toString()}>
                           {pkg.name} 
                           {pkg.type && ` (${pkg.type})`}
-                          {pkg.price && ` - UGX ${pkg.price.toLocaleString()}`}
+                          {pkg.price && <>{" - "}<ResponsiveCurrency amount={pkg.price} /></>}
                         </SelectItem>
                       ))
                     )}
@@ -878,7 +889,25 @@ export default function Clients() {
           </CardContent>
         </form>
       </Card>
-      </div>
+      </DialogContent>
+      </Dialog>
+
+      {!editingId && (
+        <Button
+          type="button"
+          className="fixed bottom-24 right-4 z-40 h-12 w-12 rounded-full p-0 shadow-lg sm:h-12 sm:w-auto sm:px-5 md:bottom-8 md:right-8"
+          aria-label="Add New Client"
+          aria-expanded={isCreateClientOpen}
+          aria-controls="client-form-dialog"
+          onClick={() => {
+            setError(null);
+            setIsCreateClientOpen(true);
+          }}
+        >
+          <UserPlus className="h-4 w-4" />
+          <span className="hidden sm:inline">Add New Client</span>
+        </Button>
+      )}
 
       {/* Client Directory - Responsive */}
       <Card className="border-0 shadow-sm">
@@ -963,7 +992,9 @@ export default function Clients() {
         <CardContent className="p-0">
           {filteredClients.length === 0 ? (
             <div className="py-12 text-center">
-              <div className="text-4xl mb-3">📭</div>
+              <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
+                <Users className="h-6 w-6" />
+              </div>
               <p className="text-muted-foreground text-sm sm:text-base">
                 {searchTerm || filterPackage !== 'all' || filterStatus !== 'all' 
                   ? 'No clients match your filters' 
@@ -1024,18 +1055,18 @@ export default function Clients() {
                             )}
                           </TableCell>
                           <TableCell className="text-right font-mono text-sm">
-                            {client.calculated_package_total !== undefined ? 
-                              client.calculated_package_total.toLocaleString() : 
+                            {client.calculated_package_total !== undefined ?
+                              <ResponsiveCurrency amount={client.calculated_package_total} prefix="" /> :
                               '-'
                             }
                           </TableCell>
                           <TableCell className="text-right font-mono text-sm text-primary font-medium">
-                            {client.calculated_paid?.toLocaleString() || '0'}
+                            <ResponsiveCurrency amount={client.calculated_paid || 0} prefix="" />
                           </TableCell>
                           <TableCell className="text-right font-mono text-sm font-medium">
                             {client.calculated_balance !== undefined ? (
                               <span className={client.calculated_balance <= 0 ? 'text-primary' : 'text-destructive'}>
-                                {client.calculated_balance.toLocaleString()}
+                                <ResponsiveCurrency amount={client.calculated_balance} prefix="" />
                               </span>
                             ) : (
                               '-'
@@ -1149,19 +1180,19 @@ export default function Clients() {
                         <div>
                           <span className="text-muted-foreground">Package Total:</span>
                           <span className="ml-1 font-mono">
-                            {client.calculated_package_total?.toLocaleString() || '-'}
+                            {client.calculated_package_total !== undefined ? <ResponsiveCurrency amount={client.calculated_package_total} prefix="" /> : '-'}
                           </span>
                         </div>
                         <div>
                           <span className="text-muted-foreground">Paid:</span>
                           <span className="ml-1 font-mono text-primary">
-                            {client.calculated_paid?.toLocaleString() || '0'}
+                            <ResponsiveCurrency amount={client.calculated_paid || 0} prefix="" />
                           </span>
                         </div>
                         <div>
                           <span className="text-muted-foreground">Balance:</span>
                           <span className={`ml-1 font-mono ${(client.calculated_balance || 0) <= 0 ? 'text-primary' : 'text-destructive'}`}>
-                            {client.calculated_balance?.toLocaleString() || '0'}
+                            <ResponsiveCurrency amount={client.calculated_balance || 0} prefix="" />
                           </span>
                         </div>
                         <div>
@@ -1317,12 +1348,12 @@ export default function Clients() {
                             })}
                           </span>
                           <span className="text-sm font-semibold text-primary">
-                            UGX {((payment.total || 0) - (payment.discount || 0)).toLocaleString()}
+                            <ResponsiveCurrency amount={(payment.total || 0) - (payment.discount || 0)} />
                           </span>
                         </div>
                         <div className="flex justify-between text-xs text-muted-foreground">
-                          <span>Amount: UGX {payment.total?.toLocaleString() || 0}</span>
-                          <span>Discount: UGX {payment.discount?.toLocaleString() || 0}</span>
+                          <span>Amount: <ResponsiveCurrency amount={payment.total || 0} /></span>
+                          <span>Discount: <ResponsiveCurrency amount={payment.discount || 0} /></span>
                         </div>
                       </div>
                       
@@ -1336,13 +1367,13 @@ export default function Clients() {
                           })}
                         </div>
                         <div className="text-right font-mono">
-                          {payment.total?.toLocaleString() || 0}
+                          <ResponsiveCurrency amount={payment.total || 0} prefix="" />
                         </div>
                         <div className="text-right font-mono text-destructive">
-                          {payment.discount?.toLocaleString() || 0}
+                          <ResponsiveCurrency amount={payment.discount || 0} prefix="" />
                         </div>
                         <div className="text-right font-mono text-primary font-semibold">
-                          {((payment.total || 0) - (payment.discount || 0)).toLocaleString()}
+                          <ResponsiveCurrency amount={(payment.total || 0) - (payment.discount || 0)} prefix="" />
                         </div>
                       </div>
                     </div>
@@ -1355,19 +1386,19 @@ export default function Clients() {
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Total Amount:</span>
                         <span className="font-mono font-semibold">
-                          UGX {selectedClientPayments.reduce((sum, p) => sum + (p.total || 0), 0).toLocaleString()}
+                          <ResponsiveCurrency amount={selectedClientPayments.reduce((sum, p) => sum + (p.total || 0), 0)} />
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Total Discount:</span>
                         <span className="font-mono font-semibold text-destructive">
-                          UGX {selectedClientPayments.reduce((sum, p) => sum + (p.discount || 0), 0).toLocaleString()}
+                          <ResponsiveCurrency amount={selectedClientPayments.reduce((sum, p) => sum + (p.discount || 0), 0)} />
                         </span>
                       </div>
                       <div className="flex justify-between text-sm font-bold">
                         <span>Net Total:</span>
                         <span className="font-mono text-primary">
-                          UGX {selectedClientPayments.reduce((sum, p) => sum + ((p.total || 0) - (p.discount || 0)), 0).toLocaleString()}
+                          <ResponsiveCurrency amount={selectedClientPayments.reduce((sum, p) => sum + ((p.total || 0) - (p.discount || 0)), 0)} />
                         </span>
                       </div>
                     </div>
@@ -1376,13 +1407,13 @@ export default function Clients() {
                     <div className="hidden sm:grid grid-cols-4 gap-4 text-base font-bold">
                       <div className="text-primary">Total</div>
                       <div className="text-right font-mono">
-                        {selectedClientPayments.reduce((sum, p) => sum + (p.total || 0), 0).toLocaleString()}
+                        <ResponsiveCurrency amount={selectedClientPayments.reduce((sum, p) => sum + (p.total || 0), 0)} prefix="" />
                       </div>
                       <div className="text-right font-mono text-destructive">
-                        {selectedClientPayments.reduce((sum, p) => sum + (p.discount || 0), 0).toLocaleString()}
+                        <ResponsiveCurrency amount={selectedClientPayments.reduce((sum, p) => sum + (p.discount || 0), 0)} prefix="" />
                       </div>
                       <div className="text-right font-mono text-primary">
-                        {selectedClientPayments.reduce((sum, p) => sum + ((p.total || 0) - (p.discount || 0)), 0).toLocaleString()}
+                        <ResponsiveCurrency amount={selectedClientPayments.reduce((sum, p) => sum + ((p.total || 0) - (p.discount || 0)), 0)} prefix="" />
                       </div>
                     </div>
                   </div>

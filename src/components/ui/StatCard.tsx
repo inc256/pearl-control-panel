@@ -5,7 +5,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-export interface StatCardProps<T = any> {
+const compactCurrencyFormatter = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+const overviewCurrencyFormatter = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 2,
+});
+
+export interface StatCardProps<T = unknown> {
   title: string;
   value: string | number;
   icon: ReactNode;
@@ -30,9 +39,10 @@ export interface StatCardProps<T = any> {
   exportRows?: Array<Record<string, unknown>>;
   exportFilename?: string;
   exportSheetName?: string;
+  appearance?: "standard" | "overview";
 }
 
-const StatCard = <T extends any>({
+const StatCard = <T,>({
   title,
   value,
   icon,
@@ -57,6 +67,7 @@ const StatCard = <T extends any>({
   exportRows,
   exportFilename,
   exportSheetName = "Data",
+  appearance = "standard",
 }: StatCardProps<T>) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -69,9 +80,11 @@ const StatCard = <T extends any>({
 
   const pageSize = Math.min(Math.max(itemsPerPage, 1), 100);
 
-  const getItemDate = (item: any) => {
-    const value = item?.date ?? item?.created_at ?? item?.createdAt ?? item?.created ?? item?.updated_at ?? item?.updatedAt;
-    if (!value) return null;
+  const getItemDate = (item: unknown) => {
+    if (typeof item !== "object" || item === null) return null;
+    const record = item as Record<string, unknown>;
+    const value = record.date ?? record.created_at ?? record.createdAt ?? record.created ?? record.updated_at ?? record.updatedAt;
+    if (!(typeof value === "string" || typeof value === "number" || value instanceof Date)) return null;
     const parsed = new Date(value);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   };
@@ -207,39 +220,91 @@ const StatCard = <T extends any>({
     XLSX.writeFile(workbook, `${exportFilename}.xlsx`);
   }, [exportFilename, exportRows, exportSheetName]);
 
+  const overviewIconClass = color === "amber" || color === "green"
+    ? "bg-[#fff6e5] text-[#9a6200]"
+    : color === "blue"
+      ? "bg-[#eef0ff] text-[#5c6eff]"
+      : color === "red"
+        ? "bg-[#fff0e8] text-[#d94e1f]"
+        : "bg-[#f5e6eb] text-[#5c0120]";
+
   return (
     <>
       {/* Main Stat Card */}
       <Card
         className={cn(
-          "group relative overflow-hidden transition-all duration-300 hover:shadow-xl border-0 shadow-sm",
-          compact ? "hover:-translate-y-0.5" : "hover:-translate-y-1",
+          appearance === "overview"
+            ? "overview-kpi-card group relative overflow-hidden rounded-[4px] border border-[#ebe6e8] bg-white shadow-[0_2px_8px_rgba(92,1,32,0.025)] transition-shadow duration-200 hover:shadow-md dark:border-border dark:bg-card"
+            : "group relative overflow-hidden transition-all duration-300 hover:shadow-xl border-0 shadow-sm",
+          appearance === "standard" && (compact ? "hover:-translate-y-0.5" : "hover:-translate-y-1"),
           className
         )}
         role="region"
         aria-label={`${title} statistics card`}
       >
         {/* Gradient background overlay */}
-        <div
+        {appearance === "standard" && <div
           className={cn(
             "absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300",
             color === "primary"
               ? "bg-gradient-to-br from-[#5C0120]/15 via-[#5C0120]/8 to-transparent"
               : `bg-gradient-to-br from-${color}-500/15 to-transparent`
           )}
-        />
+        />}
 
         {/* Subtle border glow on hover */}
-        <div
+        {appearance === "standard" && <div
           className={cn(
             "absolute inset-0 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300",
             color === "primary"
               ? "ring-1 ring-[#5C0120]/20 dark:ring-[#5C0120]/30"
               : `ring-1 ring-${color}-200/50 dark:ring-${color}-800/30`
           )}
-        />
+        />}
 
-        <CardContent className={cn("relative", compact ? "p-3 sm:p-4" : "p-4 sm:p-5")}>
+        <CardContent className={cn(
+          "relative",
+          appearance === "overview" ? "overview-kpi-content" : compact ? "p-3 sm:p-4" : "p-4 sm:p-5"
+        )}>
+          {appearance === "overview" ? (
+            <div className="overview-kpi-card-body flex flex-col justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full [&>svg]:h-[17px] [&>svg]:w-[17px]", overviewIconClass)} aria-hidden="true">
+                  {icon}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#1c191b] dark:text-foreground">{title}</p>
+                  {hint && hasDetails && <p className="mt-0.5 truncate text-[10px] text-[#9a9195] dark:text-muted-foreground">{hint}</p>}
+                </div>
+              </div>
+              <div className="overview-kpi-footer flex flex-wrap items-center justify-between gap-2">
+                <span className={cn("overview-kpi-value min-w-0 truncate text-[21px] font-bold tracking-[-0.5px]", valueClass || "text-[#1c191b] dark:text-foreground")}>
+                  {valuePrefix && typeof value === "number" ? (
+                    <>
+                      <span className="overview-kpi-full">{valuePrefix}{value.toLocaleString()}{valueSuffix}</span>
+                      <span className="overview-kpi-compact">{valuePrefix}{overviewCurrencyFormatter.format(value)}{valueSuffix}</span>
+                    </>
+                  ) : (
+                    <>{valuePrefix}{formatDisplayValue(value)}{valueSuffix}</>
+                  )}
+                </span>
+                {hasDetails && showViewButton ? (
+                  <button
+                    ref={triggerRef}
+                    onClick={handleOpen}
+                    className="overview-kpi-action inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border border-[#5c0120] bg-[#5c0120] px-3 py-[7px] text-xs font-semibold leading-none text-white shadow-[0_2px_6px_rgba(92,1,32,0.18)] transition hover:bg-[#450018] hover:shadow-[0_4px_10px_rgba(92,1,32,0.25)] active:translate-y-px"
+                    aria-label={`View ${detailTitle || title} details`}
+                  >
+                    <Eye className="h-[13px] w-[13px]" />
+                    <span>{viewButtonText} ({details.length})</span>
+                  </button>
+                ) : hint ? (
+                  <span className="shrink-0 text-[11px] font-medium text-[#9a9195] dark:text-muted-foreground">{hint}</span>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <>
           <div className="flex items-start justify-between gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
@@ -265,7 +330,14 @@ const StatCard = <T extends any>({
                   )}
                 >
                   {valuePrefix}
-                  {formatDisplayValue(value)}
+                  {valuePrefix && typeof value === "number" ? (
+                    <>
+                      <span className="sm:hidden">{compactCurrencyFormatter.format(value)}</span>
+                      <span className="hidden sm:inline">{value.toLocaleString()}</span>
+                    </>
+                  ) : (
+                    formatDisplayValue(value)
+                  )}
                   {valueSuffix}
                 </span>
               </div>
@@ -309,6 +381,8 @@ const StatCard = <T extends any>({
               </span>
               <ChevronRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
             </button>
+          )}
+            </>
           )}
         </CardContent>
       </Card>

@@ -30,7 +30,11 @@ export function BookingStatusManager({
     }
   };
 
-  const getStatusButton = (status: string, label: string, variant?: any) => {
+  const getStatusButton = (
+    status: string,
+    label: string,
+    variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link",
+  ) => {
     if (currentStatus === status) return null;
     return (
       <Button

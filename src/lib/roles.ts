@@ -18,6 +18,6 @@ export {
   type RbacAction,
 } from "@/lib/rbac";
 
-export interface RoleConfig extends RoleDefinition {}
+export type RoleConfig = RoleDefinition;
 
 export const ROLES: Record<AppRole, RoleConfig> = NAVIGATION_CONFIG.roles as Record<AppRole, RoleConfig>;

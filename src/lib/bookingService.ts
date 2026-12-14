@@ -1,5 +1,6 @@
 // lib/bookingService.ts
 import { supabase } from "@/integrations/supabase/client";
+import type { Json, Tables } from "@/integrations/supabase/types";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Booking = Tables<'bookings'>;
@@ -238,7 +239,7 @@ export class BookingService {
     title: string;
     message: string;
     type: 'booking' | 'payment' | 'status_update' | 'system';
-    metadata?: any;
+    metadata?: Json;
   }) {
     const { error } = await supabase
       .from('notifications')
@@ -257,7 +258,7 @@ export class BookingService {
     }
   }
 
-  static async notifyAdmins(title: string, bookingData: any) {
+  static async notifyAdmins(title: string, bookingData: Tables<"bookings">) {
     try {
       // Call an Edge Function to handle admin notifications
       const { error } = await supabase.functions.invoke('notify-admin', {

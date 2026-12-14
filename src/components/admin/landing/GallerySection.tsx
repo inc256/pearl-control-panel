@@ -70,8 +70,12 @@ export default function GallerySection() {
        }
        toast.success("Uploaded");
        load();
-     } catch (e: any) {
-       if (isMissingTableError(e)) toast.error("Gallery table not found."); else toast.error(e.message);
+     } catch (error: unknown) {
+       if (isMissingTableError(error)) {
+         toast.error("Gallery table not found.");
+       } else {
+         toast.error(error instanceof Error ? error.message : "Upload failed");
+       }
      } finally { setBusy(false); }
    };
 

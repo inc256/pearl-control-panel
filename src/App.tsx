@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
-import { Component, Suspense, useEffect, useState } from "react";
+import { Component, Suspense } from "react";
 import { BrowserRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 
@@ -18,12 +18,6 @@ const queryClient = new QueryClient({
     },
   },
 });
-
-interface BeforeInstallPromptEvent extends Event {
-  readonly platforms: string[];
-  readonly userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-  prompt(): Promise<void>;
-}
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -47,34 +41,6 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
 }
 
 const App = () => {
-  const [deferredInstallPrompt, setDeferredInstallPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstallable, setIsInstallable] = useState(false);
-
-  useEffect(() => {
-    const handler = (event: Event) => {
-      event.preventDefault();
-      setDeferredInstallPrompt(event as BeforeInstallPromptEvent);
-      setIsInstallable(true);
-    };
-
-    window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
-  }, []);
-
-  const handleInstallClick = async () => {
-    if (!deferredInstallPrompt) return;
-
-    await deferredInstallPrompt.prompt();
-    const { outcome } = await deferredInstallPrompt.userChoice;
-
-    if (outcome === "accepted") {
-      setIsInstallable(false);
-    }
-
-    setDeferredInstallPrompt(null);
-  };
-
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
@@ -92,12 +58,6 @@ const App = () => {
             </AuthProvider>
           </ErrorBoundary>
 
-          {isInstallable && (
-            <div className="fixed bottom-4 right-4 rounded bg-card p-4 shadow">
-              <p className="mb-2">Install Pearl Admin</p>
-              <button onClick={handleInstallClick}>Install</button>
-            </div>
-          )}
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>

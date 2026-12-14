@@ -1,11 +1,13 @@
 import ProtectedPage from "@/components/layout/ProtectedPage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ResponsiveCurrency } from "@/components/ui/ResponsiveCurrency";
 import { Badge } from "@/components/ui/badge";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Json, Tables } from "@/integrations/supabase/types";
+import type { LucideIcon } from "lucide-react";
 import { 
   Calendar, 
   Users, 
@@ -33,6 +35,21 @@ import { toast } from "sonner";
 type Booking = Tables<'bookings'>;
 type PackageType = Tables<'packages'>;
 
+type PaymentMethodDetails = {
+  method?: string;
+  details?: {
+    note?: string;
+    phone?: string;
+  };
+};
+
+type BookingStatusConfig = {
+  color: string;
+  bg: string;
+  icon: LucideIcon;
+  label: string;
+};
+
 type BookingWithDetails = Booking & {
   client_name?: string | null;
   package_name?: string | null;
@@ -42,13 +59,32 @@ type BookingWithDetails = Booking & {
   phone?: string | null;
   notes?: string | null;
   national_id?: string | null;
-  payment_method_details?: {
-    method: string;
-    details: {
-      note?: string;
-      phone?: string;
-      [key: string]: any;
-    };
+  payment_method_details?: PaymentMethodDetails | null;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const getPaymentMethodDetails = (value: Json): PaymentMethodDetails | null => {
+  let parsed: unknown = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value) as unknown;
+    } catch {
+      return { method: value };
+    }
+  }
+  if (!isRecord(parsed)) return typeof value === "string" ? { method: value } : null;
+
+  const details = isRecord(parsed.details) ? parsed.details : null;
+  return {
+    method: typeof parsed.method === "string" ? parsed.method : undefined,
+    details: details
+      ? {
+          note: typeof details.note === "string" ? details.note : undefined,
+          phone: typeof details.phone === "string" ? details.phone : undefined,
+        }
+      : undefined,
   };
 };
 
@@ -92,26 +128,14 @@ export default function Bookings() {
 
       if (bookingsError) throw bookingsError;
 
-      const normalizedBookings = (bookingsData || []).map((booking: any) => {
-        let paymentDetails = null;
+      const normalizedBookings = (bookingsData || []).map((booking) => {
+        const paymentDetails = getPaymentMethodDetails(booking.payment_method);
         let extractedPhone = null;
         let extractedNotes = null;
         
-        if (booking.payment_method) {
-          try {
-            const parsed = typeof booking.payment_method === 'string' 
-              ? JSON.parse(booking.payment_method) 
-              : booking.payment_method;
-            
-            paymentDetails = parsed;
-            
-            if (parsed?.details) {
-              extractedPhone = parsed.details.phone || null;
-              extractedNotes = parsed.details.note || null;
-            }
-          } catch (e) {
-            paymentDetails = { method: booking.payment_method };
-          }
+        if (paymentDetails?.details) {
+          extractedPhone = paymentDetails.details.phone || null;
+          extractedNotes = paymentDetails.details.note || null;
         }
 
         // Get package details from the map
@@ -133,11 +157,11 @@ export default function Bookings() {
         };
       });
 
-      setBookings(normalizedBookings as BookingWithDetails[]);
+      setBookings(normalizedBookings);
 
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error loading data:', error);
-      setError(`Failed to load data: ${error.message || 'Unknown error'}`);
+      setError(`Failed to load data: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
       setLoading(false);
     }
@@ -159,9 +183,9 @@ export default function Bookings() {
 
       await loadData();
       toast.success(`Booking status updated to ${status}`);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error updating booking status:', error);
-      toast.error(`Failed to update booking status: ${error.message}`);
+      toast.error(`Failed to update booking status: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   };
 
@@ -212,9 +236,9 @@ export default function Bookings() {
       await loadData();
       toast.success('Booking approved! Client data ready for transfer');
       navigate('/clients');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error approving booking:', error);
-      toast.error(`Failed to approve booking: ${error.message}`);
+      toast.error(`Failed to approve booking: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   };
 
@@ -229,7 +253,7 @@ export default function Bookings() {
   const getStatusConfig = (status: string | null) => {
     if (!status) return { color: 'text-muted-foreground', bg: 'bg-muted', icon: AlertCircle, label: 'Unknown' };
     
-    const configs: Record<string, any> = {
+    const configs: Record<string, BookingStatusConfig> = {
       'confirmed': { color: 'text-primary', bg: 'bg-primary/10', icon: CheckCircle, label: 'Confirmed' },
       'pending': { color: 'text-foreground', bg: 'bg-muted', icon: Clock, label: 'Pending' },
       'cancelled': { color: 'text-destructive', bg: 'bg-destructive/10', icon: XCircle, label: 'Cancelled' },
@@ -250,15 +274,6 @@ export default function Bookings() {
     } catch {
       return dateStr;
     }
-  };
-
-  const formatCurrency = (amount: number | string) => {
-    const num = typeof amount === 'string' ? parseFloat(amount) : amount;
-    if (isNaN(num)) return 'N/A';
-    return `UGX ${new Intl.NumberFormat('en', {
-      notation: 'compact',
-      maximumFractionDigits: 1
-    }).format(num)}`;
   };
 
   const getStatusCount = (status: string) => {
@@ -401,6 +416,7 @@ export default function Bookings() {
             const isExpanded = expandedBooking === booking.id;
             const hasNotes = booking.notes && booking.notes.trim().length > 0;
             const hasPhone = booking.phone && booking.phone.trim().length > 0;
+            const bookingAmount = Number(booking.total_amount);
             const hasNationalId = booking.national_id && booking.national_id.trim().length > 0;
             const paymentMethod = booking.payment_method_details?.method || 'N/A';
             const isInstallment = paymentMethod.toLowerCase().includes('installment');
@@ -462,7 +478,7 @@ export default function Bookings() {
                       <DollarSign className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
                       <span className="text-xs font-medium text-foreground">Total:</span>
                       <span className="text-muted-foreground text-xs font-medium truncate">
-                        {formatCurrency(booking.total_amount)}
+                        {Number.isNaN(bookingAmount) ? "N/A" : <ResponsiveCurrency amount={bookingAmount} />}
                       </span>
                     </div>
 

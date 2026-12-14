@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import {
+  calculatePageLineCapacity,
+  paginateDocumentText,
+  resolveDocumentLineHeight,
+} from "./documentPagination";
+
+describe("document pagination measurements", () => {
+  it("resolves unitless and normal line heights to pixel values", () => {
+    expect(resolveDocumentLineHeight("1.6", 15)).toBe(24);
+    expect(resolveDocumentLineHeight("normal", 15)).toBe(24);
+    expect(resolveDocumentLineHeight("24px", 15)).toBe(24);
+  });
+
+  it("calculates a finite page capacity from pixel measurements", () => {
+    expect(calculatePageLineCapacity(720, 24)).toBe(29);
+    expect(calculatePageLineCapacity(Number.NaN, 24)).toBeNull();
+  });
+
+  it("splits long formatted content into multiple pages without dropping text", () => {
+    const body = Array.from({ length: 70 }, (_, index) => `${index + 1}. Clause ${index + 1} describes the agreement terms.`).join("\n");
+    const content = `# DOCUMENT 3\n## SHAREHOLDER AND DIRECTOR MEMORANDUM\n\n${body}`;
+    const pages = paginateDocumentText(
+      content,
+      { first: 25, middle: 29, last: 22, single: 22 },
+      400,
+      (text) => text.length * 6,
+    );
+
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.join("\n")).toContain("1. Clause 1");
+    expect(pages.join("\n")).toContain("70. Clause 70");
+  });
+});

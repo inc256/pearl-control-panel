@@ -19,8 +19,8 @@ export default function ImageUpload({ value, onChange, folder = "general", label
       const url = await uploadImage(file, folder);
       onChange(url);
       toast.success("Uploaded");
-    } catch (e: any) {
-      toast.error(e.message ?? "Upload failed");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Upload failed");
     } finally { setBusy(false); }
   };
 
