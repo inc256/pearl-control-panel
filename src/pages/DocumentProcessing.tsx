@@ -604,9 +604,9 @@ export default function DocumentProcessing() {
         }
       `}</style>
       {studioStep === "start" ? (
-        <div className="mx-auto max-w-6xl space-y-5">
+        <div className="mx-auto max-w-6xl space-y-4 sm:space-y-5">
           <section className="overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-card via-card to-primary/[0.04] shadow-sm">
-            <div className="flex flex-wrap items-end justify-between gap-5 p-5 sm:p-8">
+            <div className="flex flex-wrap items-end justify-between gap-4 p-4 sm:gap-5 sm:p-8">
               <div className="max-w-3xl">
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Pearl document studio · Step 1 of 2</p>
                 <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">Start with a structure</h2>
@@ -622,38 +622,40 @@ export default function DocumentProcessing() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-6">
-            <div className="mb-5">
+          <section className="rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:p-6">
+            <div className="mb-4 sm:mb-5">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Start with a structure</p>
-              <h3 className="mt-1 text-xl font-semibold">Choose a starting point</h3>
+              <h3 className="mt-1 text-lg font-semibold sm:text-xl">Choose a starting point</h3>
               <p className="mt-1 text-sm text-muted-foreground">Templates are editable. You can paste your own text at any time.</p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {starterTemplates.map((template, index) => (
+            <div className="grid gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+              {starterTemplates.map((template) => (
                 <button
                   key={template.id}
                   type="button"
                   onClick={() => applyStarterTemplate(template)}
-                  className="group flex min-h-48 flex-col rounded-xl border border-border/70 bg-background p-5 text-left transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex min-h-0 items-center gap-3 rounded-xl border border-border/70 bg-background p-3 text-left transition hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-48 sm:flex-col sm:items-start sm:gap-0 sm:p-5 sm:hover:-translate-y-0.5"
                 >
-                  <span className="mb-5 grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground sm:mb-5">
                     <FileText className="h-5 w-5" />
                   </span>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">{template.category}</span>
-                  <span className="mt-1 font-semibold">{template.name}</span>
-                  <span className="mt-2 flex-1 text-sm leading-relaxed text-muted-foreground">{template.description}</span>
-                  <span className="mt-4 text-xs font-semibold text-primary">Start with this <span aria-hidden="true">→</span></span>
+                  <span className="min-w-0 flex-1 sm:flex-auto">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-primary sm:text-[11px]">{template.category}</span>
+                    <span className="mt-0.5 block text-sm font-semibold sm:mt-1 sm:text-base">{template.name}</span>
+                    <span className="mt-1 block text-xs leading-relaxed text-muted-foreground sm:mt-2 sm:text-sm">{template.description}</span>
+                    <span className="mt-1.5 block text-xs font-semibold text-primary sm:mt-4">Start with this <span aria-hidden="true">→</span></span>
+                  </span>
                 </button>
               ))}
             </div>
           </section>
 
           {documents.length > 0 && (
-            <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-6">
+            <section className="rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:p-6">
               <div className="mb-4 flex items-end justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Your library</p>
-                  <h3 className="mt-1 text-lg font-semibold">All saved documents</h3>
+                  <h3 className="mt-1 text-base font-semibold sm:text-lg">All saved documents</h3>
                 </div>
                 {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
               </div>
@@ -663,7 +665,7 @@ export default function DocumentProcessing() {
                     key={item.id}
                     type="button"
                     onClick={() => openDocument(item)}
-                    className="flex items-center gap-3 rounded-xl border border-border/70 bg-background p-4 text-left transition hover:border-primary/35 hover:bg-primary/[0.025]"
+                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-background p-3 text-left transition hover:border-primary/35 hover:bg-primary/[0.025] sm:p-4"
                   >
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                       <FileText className="h-4 w-4" />
