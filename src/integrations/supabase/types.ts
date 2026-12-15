@@ -713,7 +713,7 @@ export type Database = {
           content: string
           created_at: string
           created_by: string
-          document_date: string
+          document_date: string | null
           id: string
           reference: string
           second_party_name: string
@@ -728,7 +728,7 @@ export type Database = {
           content?: string
           created_at?: string
           created_by: string
-          document_date?: string
+          document_date?: string | null
           id?: string
           reference?: string
           second_party_name?: string
@@ -743,7 +743,7 @@ export type Database = {
           content?: string
           created_at?: string
           created_by?: string
-          document_date?: string
+          document_date?: string | null
           id?: string
           reference?: string
           second_party_name?: string

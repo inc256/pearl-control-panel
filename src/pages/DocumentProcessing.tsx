@@ -21,24 +21,24 @@ import {
   type PageCapacities,
 } from "@/lib/documentPagination";
 
-const todayIso = () => {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  return new Date(now.getTime() - offset * 60_000).toISOString().slice(0, 10);
-};
-
-const paginateContent = (text: string, fontSize: number, capacities: PageCapacities) => {
+const paginateContent = (
+  text: string,
+  fontSize: number,
+  capacities: PageCapacities,
+  letterSpacing: number,
+) => {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Unable to measure document text for pagination.");
-  context.font = `${fontSize}px serif`;
+  context.font = `${fontSize}px ui-serif, Georgia, Cambria, "Times New Roman", Times, serif`;
   const availableWidth = 794 - 68 * 2;
+  const letterSpacingPx = fontSize * letterSpacing;
 
   return paginateDocumentText(
     text,
     capacities,
     availableWidth,
-    (sample) => context.measureText(sample).width,
+    (sample) => context.measureText(sample).width + Math.max(0, Array.from(sample).length - 1) * letterSpacingPx,
   );
 };
 
@@ -165,7 +165,7 @@ export default function DocumentProcessing() {
   const [secondPartySignature, setSecondPartySignature] = useState(false);
   const [secondPartyName, setSecondPartyName] = useState("");
   const [secondPartyTitle, setSecondPartyTitle] = useState("");
-  const [documentDate, setDocumentDate] = useState(todayIso());
+  const [documentDate, setDocumentDate] = useState("");
   const [content, setContent] = useState("");
   const [studioStep, setStudioStep] = useState<"start" | "editor">("start");
   const [mobilePanel, setMobilePanel] = useState<"edit" | "preview">("edit");
@@ -180,6 +180,8 @@ export default function DocumentProcessing() {
   const [fitPreviewScale, setFitPreviewScale] = useState(0.8);
   const [previewZoom, setPreviewZoom] = useState("fit");
   const previewScale = previewZoom === "fit" ? fitPreviewScale : Number(previewZoom) / 100;
+  const [lineSpacing, setLineSpacing] = useState(1.6);
+  const [letterSpacing, setLetterSpacing] = useState(0);
   const contentFontSize = content.length > 2200 ? 13 : content.length > 1400 ? 14 : 15;
   const [pageCapacities, setPageCapacities] = useState<PageCapacities>({
     first: 25,
@@ -189,7 +191,7 @@ export default function DocumentProcessing() {
   });
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
   const contentSelectionRef = useRef<{ start: number; end: number } | null>(null);
-  const contentPages = paginateContent(content, contentFontSize, pageCapacities);
+  const contentPages = paginateContent(content, contentFontSize, pageCapacities, letterSpacing);
   const pageCount = contentPages.length;
   const showGeneratedSignatures = Boolean(writerName.trim() || writerTitle.trim() || secondPartySignature);
 
@@ -216,7 +218,7 @@ export default function DocumentProcessing() {
         second_party_signature: document.second_party_signature || false,
         second_party_name: document.second_party_name || "",
         second_party_title: document.second_party_title || "",
-        document_date: document.document_date || todayIso(),
+        document_date: document.document_date || "",
         content: document.content || "",
         updated_at: document.updated_at || new Date().toISOString(),
       })) as DocumentRow[]);
@@ -297,7 +299,7 @@ export default function DocumentProcessing() {
     pageFooterRefs.current.forEach((element) => { if (element) observer.observe(element); });
     pageSignatureRefs.current.forEach((element) => { if (element) observer.observe(element); });
     return () => observer.disconnect();
-  }, [pageCount, previewScale, mobilePanel, title, reference, documentDate, writerName, writerTitle, secondPartySignature, secondPartyName, secondPartyTitle, contentFontSize]);
+  }, [pageCount, previewScale, mobilePanel, title, reference, documentDate, writerName, writerTitle, secondPartySignature, secondPartyName, secondPartyTitle, contentFontSize, lineSpacing, letterSpacing]);
 
   const newDocument = () => {
     const year = new Date().getFullYear();
@@ -310,7 +312,7 @@ export default function DocumentProcessing() {
     setSecondPartySignature(false);
     setSecondPartyName("");
     setSecondPartyTitle("");
-    setDocumentDate(todayIso());
+    setDocumentDate("");
     setContent("");
     setStudioStep("start");
   };
@@ -323,8 +325,8 @@ export default function DocumentProcessing() {
     if (documentId) {
       const year = new Date().getFullYear();
       setReference(`PHU/${year}/${String(documents.length + 1).padStart(3, "0")}`);
-      setDocumentDate(todayIso());
     }
+    setDocumentDate("");
     contentSelectionRef.current = null;
     setDocumentId(null);
     setTitle(template.title);
@@ -358,7 +360,7 @@ export default function DocumentProcessing() {
     setSecondPartySignature(item.second_party_signature);
     setSecondPartyName(item.second_party_name);
     setSecondPartyTitle(item.second_party_title);
-    setDocumentDate(item.document_date || todayIso());
+    setDocumentDate(item.document_date || "");
     setContent(item.content || "");
     setStudioStep("editor");
   };
@@ -405,18 +407,18 @@ export default function DocumentProcessing() {
       let saved: DocumentRow[] | null = null;
 
       if (documentId) {
-        const payload = { title: title.trim(), reference: reference.trim(), writer_name: writerName.trim(), writer_title: writerTitle.trim(), second_party_signature: secondPartySignature, second_party_name: secondPartyName.trim(), second_party_title: secondPartyTitle.trim(), document_date: documentDate, content, updated_at: new Date().toISOString() };
+        const payload = { title: title.trim(), reference: reference.trim(), writer_name: writerName.trim(), writer_title: writerTitle.trim(), second_party_signature: secondPartySignature, second_party_name: secondPartyName.trim(), second_party_title: secondPartyTitle.trim(), document_date: documentDate || null, content, updated_at: new Date().toISOString() };
         let result = await supabase.from("processed_documents").update(payload).eq("id", documentId).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,document_date,content,updated_at");
-        if (result.error && /document_date/i.test(result.error.message || "")) {
+        if (result.error && documentDate && /document_date/i.test(result.error.message || "")) {
           const { document_date: _documentDate, ...legacyPayload } = payload;
           result = await supabase.from("processed_documents").update(legacyPayload).eq("id", documentId).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,content,updated_at");
         }
         if (result.error) throw result.error;
         saved = result.data;
       } else {
-        const payload = { title: title.trim(), reference: reference.trim(), writer_name: writerName.trim(), writer_title: writerTitle.trim(), second_party_signature: secondPartySignature, second_party_name: secondPartyName.trim(), second_party_title: secondPartyTitle.trim(), document_date: documentDate, content, created_by: userData.user?.id };
+        const payload = { title: title.trim(), reference: reference.trim(), writer_name: writerName.trim(), writer_title: writerTitle.trim(), second_party_signature: secondPartySignature, second_party_name: secondPartyName.trim(), second_party_title: secondPartyTitle.trim(), document_date: documentDate || null, content, created_by: userData.user?.id };
         let result = await supabase.from("processed_documents").insert(payload).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,document_date,content,updated_at");
-        if (result.error && /document_date/i.test(result.error.message || "")) {
+        if (result.error && documentDate && /document_date/i.test(result.error.message || "")) {
           const { document_date: _documentDate, ...legacyPayload } = payload;
           result = await supabase.from("processed_documents").insert(legacyPayload).select("id,title,reference,writer_name,writer_title,second_party_signature,second_party_name,second_party_title,content,updated_at");
         }
@@ -537,18 +539,23 @@ export default function DocumentProcessing() {
             <>
               <div className="a4-preview-reference-date mt-5 flex justify-between rounded-sm border-l-[3px] border-[#b8925a] bg-[#f9f2f4] px-4 py-3 text-[13px] text-[#6f5a5e]">
                 <span><b className="text-[#6b1d2b]">Ref:</b> {reference || "PHU/________"}</span>
-                <span><b className="text-[#6b1d2b]">Date:</b> {documentDate ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "long", year: "numeric" }).format(new Date(`${documentDate}T12:00:00`)) : ""}</span>
+                <span>
+                  <b className="text-[#6b1d2b]">Date:</b>{" "}
+                  {documentDate
+                    ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "long", year: "numeric" }).format(new Date(`${documentDate}T12:00:00`))
+                    : "____ / ____ / ______"}
+                </span>
               </div>
               <div className="mt-5 text-[16px] font-bold uppercase text-[#4e1420]">RE: {title || "Untitled document"}</div>
             </>
           )}
           <div
             ref={(element) => { pageBodyRefs.current[pageIndex] = element; }}
-            className={`${pageIndex === 0 ? "mt-4" : "mt-5"} min-h-0 overflow-hidden text-[15px] font-serif leading-[1.6]`}
-            style={{ maxHeight: bodyLineCapacity * contentFontSize * 1.6 }}
+            className={`${pageIndex === 0 ? "mt-4" : "mt-5"} min-h-0 overflow-hidden text-[15px] font-serif`}
+            style={{ maxHeight: bodyLineCapacity * contentFontSize * lineSpacing, lineHeight: lineSpacing }}
           >
-            <div className="break-words" style={{ fontSize: contentFontSize }}>
-              {renderDocumentLines(pageContent || "Your document text will appear here.")}
+            <div className="break-words" style={{ fontSize: contentFontSize, lineHeight: lineSpacing, letterSpacing: `${letterSpacing}em` }}>
+              {renderDocumentLines(pageContent || "Your document text will appear here.", lineSpacing, letterSpacing * contentFontSize)}
             </div>
           </div>
           {pageIndex === pageCount - 1 && showGeneratedSignatures && (
@@ -559,14 +566,18 @@ export default function DocumentProcessing() {
             >
               <div className="min-w-[230px]">
                 <div>Yours sincerely,</div>
-                <div className="mt-5 w-[230px] border-t border-[#6f5a5e] pt-1 text-[17px] font-bold text-[#6b1d2b]">{writerName || "Writer name"}</div>
-                <div className="mt-1 text-[13px] text-[#6f5a5e]">{writerTitle || "Writer title"}</div>
+                <div className="mt-16 w-[230px] border-t border-[#6f5a5e] pt-1 text-[17px] font-bold text-[#6b1d2b]">
+                  {writerName.trim() ? writerName : null}
+                </div>
+                {writerTitle.trim() && (
+                  <div className="mt-1 text-[13px] text-[#6f5a5e]">{writerTitle}</div>
+                )}
                 <div className="text-[12px] italic text-[#6f5a5e]">Pearl Hijja &amp; Umrah Services</div>
               </div>
               {secondPartySignature && (
                 <div className="ml-auto min-w-[230px] text-right">
                   <div>Agreed by,</div>
-                  <div className="ml-auto mt-5 w-[230px] border-t border-[#6f5a5e] pt-1 text-[17px] font-bold text-[#6b1d2b]">{secondPartyName || "Second party name"}</div>
+                  <div className="ml-auto mt-16 w-[230px] border-t border-[#6f5a5e] pt-1 text-[17px] font-bold text-[#6b1d2b]">{secondPartyName || "Second party name"}</div>
                   <div className="mt-1 text-[13px] text-[#6f5a5e]">{secondPartyTitle || "Second party title"}</div>
                 </div>
               )}
@@ -770,8 +781,16 @@ export default function DocumentProcessing() {
                   <Input id="document-reference" value={reference} onChange={(event) => setReference(event.target.value)} placeholder="e.g. PHU/HR/2026/042" />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="document-date">Document date</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="document-date">Document date (optional)</Label>
+                    {documentDate && (
+                      <Button type="button" size="sm" variant="ghost" className="h-auto px-2 py-1 text-xs" onClick={() => setDocumentDate("")}>
+                        Clear date
+                      </Button>
+                    )}
+                  </div>
                   <Input id="document-date" type="date" value={documentDate} onChange={(event) => setDocumentDate(event.target.value)} />
+                  <p className="text-xs text-muted-foreground">Choose a date or leave blank to add it later.</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="writer-name">Prepared by</Label>
@@ -810,6 +829,34 @@ export default function DocumentProcessing() {
                 placeholder="Type or paste your document text here..."
                 className="min-h-[45vh] max-h-[65vh] resize-y rounded-xl border-border/70 bg-background px-3 py-3 font-serif text-base leading-7 shadow-sm placeholder:font-sans placeholder:text-sm sm:min-h-[380px] sm:px-4"
               />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="document-line-spacing">Line spacing</Label>
+                  <Select value={String(lineSpacing)} onValueChange={(value) => setLineSpacing(Number(value))}>
+                    <SelectTrigger id="document-line-spacing" className="bg-background" aria-label="Document line spacing">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1.2">Tight</SelectItem>
+                      <SelectItem value="1.4">Compact</SelectItem>
+                      <SelectItem value="1.6">Default</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="document-letter-spacing">Letter spacing</Label>
+                  <Select value={String(letterSpacing)} onValueChange={(value) => setLetterSpacing(Number(value))}>
+                    <SelectTrigger id="document-letter-spacing" className="bg-background" aria-label="Document letter spacing">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="-0.02">Tighter</SelectItem>
+                      <SelectItem value="-0.01">Slightly tighter</SelectItem>
+                      <SelectItem value="0">Default</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
               <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
                   <TextCursorInput className="mt-0.5 h-4 w-4 shrink-0 text-primary" />

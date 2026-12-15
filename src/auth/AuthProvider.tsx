@@ -194,6 +194,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       if (event === "SIGNED_OUT") {
         load(false);
+      } else if (event === "TOKEN_REFRESHED" && nextSession) {
+        if (nextSession.user.id !== userIdRef.current) {
+          load(false);
+          return;
+        }
+
+        setSession(nextSession);
+        setUser((currentUser) => currentUser?.id === nextSession.user.id
+          ? { ...nextSession.user, roles: currentUser.roles ?? [] } as User
+          : currentUser);
+        setError(null);
       } else if (event === "SIGNED_IN" || event === "USER_UPDATED") {
         // Supabase may emit SIGNED_IN on tab restore, even for the same user.
         const isSameUser = nextSession?.user.id === userIdRef.current;

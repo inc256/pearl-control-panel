@@ -64,7 +64,7 @@ const renderTable = (rows: string[], key: number): ReactNode => {
   );
 };
 
-export const renderDocumentLines = (text: string) => {
+export const renderDocumentLines = (text: string, lineHeight = 1.6, letterSpacingPx = 0) => {
   const lines = text.split("\n");
   const rendered: ReactNode[] = [];
 
@@ -84,18 +84,23 @@ export const renderDocumentLines = (text: string) => {
     }
 
     if (!line.trim()) {
-      rendered.push(<div key={index} aria-hidden="true" className="leading-[1.6]">&nbsp;</div>);
+      rendered.push(<div key={index} aria-hidden="true">&nbsp;</div>);
       continue;
     }
 
     const heading = line.match(/^(#{1,3})\s+(.+)$/);
     if (heading) {
+      const headingLineHeight = lineHeight * (heading[1].length === 1 ? 1.25 : 1.375) / 1.6;
       const headingClass = heading[1].length === 1
-        ? "text-[18px] font-bold uppercase leading-tight tracking-wide text-[#4e1420]"
+        ? "text-[18px] font-bold uppercase text-[#4e1420]"
         : heading[1].length === 2
-          ? "text-[15px] font-bold leading-snug text-[#6b1d2b]"
-          : "text-[14px] font-semibold leading-snug text-[#6b1d2b]";
-      rendered.push(<div key={index} className={headingClass}>{renderInlineMarkdown(heading[2])}</div>);
+          ? "text-[15px] font-bold text-[#6b1d2b]"
+          : "text-[14px] font-semibold text-[#6b1d2b]";
+      const headingStyle = {
+        lineHeight: headingLineHeight,
+        ...(heading[1].length === 1 ? { letterSpacing: `${18 * 0.025 + letterSpacingPx}px` } : {}),
+      };
+      rendered.push(<div key={index} className={headingClass} style={headingStyle}>{renderInlineMarkdown(heading[2])}</div>);
       continue;
     }
 
@@ -108,7 +113,7 @@ export const renderDocumentLines = (text: string) => {
     if (bullet) {
       const indent = Math.min(4, bullet[1].length);
       rendered.push(
-        <div key={index} className="flex items-start gap-2 leading-[1.6]" style={{ paddingLeft: indent * 12 }}>
+        <div key={index} className="flex items-start gap-2" style={{ paddingLeft: indent * 12 }}>
           <span aria-hidden="true" className="shrink-0 text-[#6b1d2b]">•</span>
           <span>{renderInlineMarkdown(bullet[2])}</span>
         </div>,
@@ -120,7 +125,7 @@ export const renderDocumentLines = (text: string) => {
     if (numbered) {
       const indent = Math.min(4, numbered[1].length);
       rendered.push(
-        <div key={index} className="flex items-start gap-2 leading-[1.6]" style={{ paddingLeft: indent * 12 }}>
+        <div key={index} className="flex items-start gap-2" style={{ paddingLeft: indent * 12 }}>
           <span className="min-w-7 shrink-0 font-semibold text-[#6b1d2b]">{numbered[2]}</span>
           <span>{renderInlineMarkdown(numbered[3])}</span>
         </div>,
@@ -128,7 +133,7 @@ export const renderDocumentLines = (text: string) => {
       continue;
     }
 
-    rendered.push(<div key={index} className="leading-[1.6]">{renderInlineMarkdown(line)}</div>);
+    rendered.push(<div key={index}>{renderInlineMarkdown(line)}</div>);
   }
 
   return rendered;

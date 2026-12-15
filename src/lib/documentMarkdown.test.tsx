@@ -25,4 +25,11 @@ describe("document Markdown rendering", () => {
     expect(markup).not.toContain("---");
     expect(markup.match(/<tr/g)).toHaveLength(9);
   });
+
+  it("applies adjusted line spacing to headings", () => {
+    const markup = renderToStaticMarkup(<>{renderDocumentLines("## Heading", 1.2)}</>);
+    const lineHeight = Number(markup.match(/style="line-height:([^"]+)"/)?.[1]);
+
+    expect(lineHeight).toBeCloseTo(1.03125, 5);
+  });
 });

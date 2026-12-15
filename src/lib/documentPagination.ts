@@ -97,8 +97,7 @@ export function paginateDocumentText(
       : capacities.last + (remainingPages - 1) * capacities.middle;
     const minimumLines = Math.max(1, remaining - capacityAfterPage);
     const maximumLines = Math.min(pageCapacity, remaining - remainingPages);
-    const balancedLines = Math.ceil(remaining / (remainingPages + 1));
-    const pageLineCount = Math.min(maximumLines, Math.max(minimumLines, balancedLines));
+    const pageLineCount = Math.max(minimumLines, maximumLines);
     pages.push(lines.slice(lineOffset, lineOffset + pageLineCount).join("\n"));
     lineOffset += pageLineCount;
   }

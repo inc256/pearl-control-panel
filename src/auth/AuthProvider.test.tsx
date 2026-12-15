@@ -4,7 +4,7 @@ import { AuthProvider } from "./AuthProvider";
 import { useAuth } from "./useAuth";
 
 const authState = vi.hoisted(() => ({
-  listener: null as ((event: string, session: { user: { id: string } } | null) => void) | null,
+  listener: null as ((event: string, session: { user: { id: string }; access_token?: string } | null) => void) | null,
   getSession: vi.fn(),
   refreshSession: vi.fn(),
   fetchRoles: vi.fn(),
@@ -40,11 +40,12 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 function AuthStatus() {
-  const { status, roles, error } = useAuth();
+  const { status, roles, error, session } = useAuth();
   return (
     <div>
       <span>{status}</span>
       <span>{roles.join(",")}</span>
+      <span>{session?.access_token}</span>
       {error && <span>{error}</span>}
     </div>
   );
@@ -128,6 +129,30 @@ describe("AuthProvider", () => {
 
     expect(authState.refreshSession).toHaveBeenCalledOnce();
     expect(authState.fetchRoles).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("admin")).toBeInTheDocument();
+    expect(screen.getByText("authenticated")).toBeInTheDocument();
+  });
+
+  it("updates the session when its token is refreshed without dropping roles", async () => {
+    authState.fetchRoles.mockResolvedValue({ data: [{ role: "admin" }], error: null });
+
+    await act(async () => {
+      render(
+        <AuthProvider>
+          <AuthStatus />
+        </AuthProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await act(async () => {
+      authState.listener?.("TOKEN_REFRESHED", {
+        user: { id: "user-1" },
+        access_token: "refreshed-access-token",
+      });
+    });
+
+    expect(screen.getByText("refreshed-access-token")).toBeInTheDocument();
     expect(screen.getByText("admin")).toBeInTheDocument();
     expect(screen.getByText("authenticated")).toBeInTheDocument();
   });

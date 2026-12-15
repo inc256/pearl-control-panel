@@ -32,6 +32,18 @@ describe("document pagination measurements", () => {
     expect(pages.join("\n")).toContain("70. Clause 70");
   });
 
+  it("fills each page before moving content to the next page", () => {
+    const content = Array.from({ length: 12 }, (_, index) => `Line ${index + 1}`).join("\n");
+    const pages = paginateDocumentText(
+      content,
+      { first: 5, middle: 5, last: 4, single: 4 },
+      400,
+      (text) => text.length * 6,
+    );
+
+    expect(pages.map((page) => page.split("\n").length)).toEqual([5, 5, 2]);
+  });
+
   it("keeps Markdown table rows intact for document rendering", () => {
     const table = "| Travel Information | Details |\n|---|---|\n| Emergency contact | [Insert] |";
     const pages = paginateDocumentText(
