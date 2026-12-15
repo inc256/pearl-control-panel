@@ -31,4 +31,16 @@ describe("document pagination measurements", () => {
     expect(pages.join("\n")).toContain("1. Clause 1");
     expect(pages.join("\n")).toContain("70. Clause 70");
   });
+
+  it("keeps Markdown table rows intact for document rendering", () => {
+    const table = "| Travel Information | Details |\n|---|---|\n| Emergency contact | [Insert] |";
+    const pages = paginateDocumentText(
+      table,
+      { first: 25, middle: 29, last: 22, single: 22 },
+      400,
+      (text) => text.length * 6,
+    );
+
+    expect(pages).toEqual([table]);
+  });
 });

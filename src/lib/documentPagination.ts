@@ -30,6 +30,7 @@ export function paginateDocumentText(
 ): string[] {
   const lines = text.split("\n").flatMap((paragraph) => {
     if (!paragraph) return [""];
+    if (/^\s*\|.*\|\s*$/.test(paragraph)) return [paragraph];
 
     const heading = paragraph.match(/^(#{1,3})\s+/);
     const listIndent = paragraph.match(/^\s*/)?.[0].length ?? 0;

@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowLeft, Download, Eye, FileText, Loader2, Plus, Printer, Save, TextCursorInput, Trash2 } from "lucide-react";
 import { insertTextField } from "@/lib/documentFields";
+import { renderDocumentLines } from "@/lib/documentMarkdown";
 import { PearlDocumentFooter, PearlDocumentHeader, PearlDocumentWatermark } from "@/components/print/PearlDocumentBranding";
 import {
   calculatePageLineCapacity,
@@ -25,67 +26,6 @@ const todayIso = () => {
   const offset = now.getTimezoneOffset();
   return new Date(now.getTime() - offset * 60_000).toISOString().slice(0, 10);
 };
-
-const renderInlineMarkdown = (text: string) => {
-  const tokens = text.split(/(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`]+`)/g);
-
-  return tokens.map((token, index) => {
-    if ((token.startsWith("**") && token.endsWith("**")) || (token.startsWith("__") && token.endsWith("__"))) {
-      return <strong key={index}>{token.slice(2, -2)}</strong>;
-    }
-    if (token.startsWith("`") && token.endsWith("`")) {
-      return <code key={index} className="rounded bg-[#f7eef0] px-1 font-mono text-[0.9em]">{token.slice(1, -1)}</code>;
-    }
-    if ((token.startsWith("*") && token.endsWith("*")) || (token.startsWith("_") && token.endsWith("_"))) {
-      return <em key={index}>{token.slice(1, -1)}</em>;
-    }
-    return <span key={index}>{token}</span>;
-  });
-};
-
-const renderDocumentLines = (text: string) => text.split("\n").map((line, index) => {
-  if (!line.trim()) {
-    return <div key={index} aria-hidden="true" className="leading-[1.6]">&nbsp;</div>;
-  }
-
-  const heading = line.match(/^(#{1,3})\s+(.+)$/);
-  if (heading) {
-    const headingClass = heading[1].length === 1
-      ? "text-[18px] font-bold uppercase leading-tight tracking-wide text-[#4e1420]"
-      : heading[1].length === 2
-        ? "text-[15px] font-bold leading-snug text-[#6b1d2b]"
-        : "text-[14px] font-semibold leading-snug text-[#6b1d2b]";
-    return <div key={index} className={headingClass}>{renderInlineMarkdown(heading[2])}</div>;
-  }
-
-  if (/^(?:-{3,}|\*{3,})$/.test(line.trim())) {
-    return <hr key={index} className="my-1 border-[#d8c8cb]" />;
-  }
-
-  const bullet = line.match(/^(\s*)[-*+]\s+(.*)$/);
-  if (bullet) {
-    const indent = Math.min(4, bullet[1].length);
-    return (
-      <div key={index} className="flex items-start gap-2 leading-[1.6]" style={{ paddingLeft: indent * 12 }}>
-        <span aria-hidden="true" className="shrink-0 text-[#6b1d2b]">•</span>
-        <span>{renderInlineMarkdown(bullet[2])}</span>
-      </div>
-    );
-  }
-
-  const numbered = line.match(/^(\s*)(\d+(?:\.\d+)*[.)]?)\s+(.+)$/);
-  if (numbered) {
-    const indent = Math.min(4, numbered[1].length);
-    return (
-      <div key={index} className="flex items-start gap-2 leading-[1.6]" style={{ paddingLeft: indent * 12 }}>
-        <span className="min-w-7 shrink-0 font-semibold text-[#6b1d2b]">{numbered[2]}</span>
-        <span>{renderInlineMarkdown(numbered[3])}</span>
-      </div>
-    );
-  }
-
-  return <div key={index} className="leading-[1.6]">{renderInlineMarkdown(line)}</div>;
-});
 
 const paginateContent = (text: string, fontSize: number, capacities: PageCapacities) => {
   const canvas = document.createElement("canvas");
@@ -713,12 +653,12 @@ export default function DocumentProcessing() {
               <div className="mb-4 flex items-end justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Your library</p>
-                  <h3 className="mt-1 text-lg font-semibold">Continue a saved document</h3>
+                  <h3 className="mt-1 text-lg font-semibold">All saved documents</h3>
                 </div>
                 {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
               </div>
               <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                {documents.slice(0, 3).map((item) => (
+                {documents.map((item) => (
                   <button
                     key={item.id}
                     type="button"
