@@ -16,11 +16,11 @@ export function PearlDocumentHeader() {
       <img
         src="/Primary%20Logo%20Transparent%20Burgandy.png"
         alt="Pearl Hijja and Umrah Services"
-        className="h-[92px] w-[92px] shrink-0 object-contain"
+        className="h-[112px] w-[112px] shrink-0 object-contain"
       />
       <div className="flex-1 text-center">
         <div className="text-[28px] font-bold leading-tight text-[#6b1d2b]">Pearl Hijja &amp; Umrah Services</div>
-        <div className="mt-1 text-sm italic text-[#6f5a5e]">Travel with confidence</div>
+        <div className="mt-1 text-sm italic text-[#6f5a5e]">Travel with confidence and comfort.</div>
         <div className="mt-2 text-[13px] leading-[1.55] text-[#2b1a1e]">
           <div><b className="text-[#6b1d2b]">Location:</b> Liberty Tower, Kampala Road, Opposite King Fahad Plaza</div>
           <div><b className="text-[#6b1d2b]">Office:</b> Level 4, Room B09 · Kampala, Uganda</div>

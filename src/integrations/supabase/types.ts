@@ -6,6 +6,35 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
+type PlannerTable<Row, Insert, Update> = {
+  Row: Row
+  Insert: Insert
+  Update: Update
+  Relationships: []
+}
+
+type PlannerTaskRow = {
+  id: string
+  title: string
+  description: string
+  category: string
+  department: string
+  priority: string
+  starts_at: string | null
+  deadline: string | null
+  start_time: string | null
+  end_time: string | null
+  instructions: string
+  reviewer_id: string | null
+  recurrence: string | null
+  attachment_paths: string[]
+  status: string
+  archived_at: string | null
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
 export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
@@ -868,6 +897,68 @@ export type Database = {
         }
         Relationships: []
       }
+      planner_categories: PlannerTable<
+        { id: string; name: string; active: boolean; created_by: string | null; created_at: string },
+        { id?: string; name: string; active?: boolean; created_by?: string | null; created_at?: string },
+        { id?: string; name?: string; active?: boolean; created_by?: string | null; created_at?: string }
+      >
+      planner_departments: PlannerTable<
+        { id: string; name: string; active: boolean; created_by: string | null; created_at: string },
+        { id?: string; name: string; active?: boolean; created_by?: string | null; created_at?: string },
+        { id?: string; name?: string; active?: boolean; created_by?: string | null; created_at?: string }
+      >
+      planner_tasks: PlannerTable<
+        PlannerTaskRow,
+        Omit<PlannerTaskRow, "id" | "status" | "archived_at" | "created_at" | "updated_at"> & {
+          id?: string; status?: string; archived_at?: string | null; created_at?: string; updated_at?: string
+        },
+        Partial<PlannerTaskRow>
+      >
+      planner_assignments: PlannerTable<
+        { id: string; task_id: string; assignee_id: string; responsibility: string; primary_accountable: boolean; status: string; progress: number; submitted_at: string | null; completed_at: string | null; created_at: string; updated_at: string },
+        { id?: string; task_id: string; assignee_id: string; responsibility?: string; primary_accountable?: boolean; status?: string; progress?: number; submitted_at?: string | null; completed_at?: string | null; created_at?: string; updated_at?: string },
+        { id?: string; task_id?: string; assignee_id?: string; responsibility?: string; primary_accountable?: boolean; status?: string; progress?: number; submitted_at?: string | null; completed_at?: string | null; created_at?: string; updated_at?: string }
+      >
+      planner_comments: PlannerTable<
+        { id: string; task_id: string; assignment_id: string | null; author_id: string; body: string; created_at: string },
+        { id?: string; task_id: string; assignment_id?: string | null; author_id: string; body: string; created_at?: string },
+        { id?: string; task_id?: string; assignment_id?: string | null; author_id?: string; body?: string; created_at?: string }
+      >
+      planner_submissions: PlannerTable<
+        { id: string; assignment_id: string; submitted_by: string; notes: string; evidence_paths: string[]; created_at: string },
+        { id?: string; assignment_id: string; submitted_by: string; notes?: string; evidence_paths?: string[]; created_at?: string },
+        { id?: string; assignment_id?: string; submitted_by?: string; notes?: string; evidence_paths?: string[]; created_at?: string }
+      >
+      planner_verifications: PlannerTable<
+        { id: string; submission_id: string; assignment_id: string; reviewer_id: string; decision: string; feedback: string; created_at: string },
+        { id?: string; submission_id: string; assignment_id: string; reviewer_id: string; decision: string; feedback?: string; created_at?: string },
+        { id?: string; submission_id?: string; assignment_id?: string; reviewer_id?: string; decision?: string; feedback?: string; created_at?: string }
+      >
+      planner_extension_requests: PlannerTable<
+        { id: string; assignment_id: string; requested_by: string; requested_deadline: string; reason: string; status: string; reviewed_by: string | null; feedback: string; created_at: string; reviewed_at: string | null },
+        { id?: string; assignment_id: string; requested_by: string; requested_deadline: string; reason: string; status?: string; reviewed_by?: string | null; feedback?: string; created_at?: string; reviewed_at?: string | null },
+        { id?: string; assignment_id?: string; requested_by?: string; requested_deadline?: string; reason?: string; status?: string; reviewed_by?: string | null; feedback?: string; created_at?: string; reviewed_at?: string | null }
+      >
+      planner_events: PlannerTable<
+        { id: string; title: string; description: string; event_type: string; starts_at: string; ends_at: string | null; department: string; participant_ids: string[]; recurrence: string | null; created_by: string; created_at: string; updated_at: string },
+        { id?: string; title: string; description?: string; event_type?: string; starts_at: string; ends_at?: string | null; department?: string; participant_ids?: string[]; recurrence?: string | null; created_by: string; created_at?: string; updated_at?: string },
+        { id?: string; title?: string; description?: string; event_type?: string; starts_at?: string; ends_at?: string | null; department?: string; participant_ids?: string[]; recurrence?: string | null; created_by?: string; created_at?: string; updated_at?: string }
+      >
+      planner_responsibilities: PlannerTable<
+        { id: string; member_id: string; position: string; department: string; responsibilities: string; reporting_to: string | null; active: boolean; created_by: string; created_at: string; updated_at: string },
+        { id?: string; member_id: string; position?: string; department?: string; responsibilities?: string; reporting_to?: string | null; active?: boolean; created_by: string; created_at?: string; updated_at?: string },
+        { id?: string; member_id?: string; position?: string; department?: string; responsibilities?: string; reporting_to?: string | null; active?: boolean; created_by?: string; created_at?: string; updated_at?: string }
+      >
+      planner_notifications: PlannerTable<
+        { id: string; user_id: string; task_id: string | null; event_id: string | null; notification_type: string; message: string; dedupe_key: string | null; read_at: string | null; created_at: string },
+        { id?: string; user_id: string; task_id?: string | null; event_id?: string | null; notification_type: string; message: string; dedupe_key?: string | null; read_at?: string | null; created_at?: string },
+        { id?: string; user_id?: string; task_id?: string | null; event_id?: string | null; notification_type?: string; message?: string; dedupe_key?: string | null; read_at?: string | null; created_at?: string }
+      >
+      planner_activity_logs: PlannerTable<
+        { id: string; task_id: string | null; assignment_id: string | null; actor_id: string | null; action: string; details: Json; created_at: string },
+        { id?: string; task_id?: string | null; assignment_id?: string | null; actor_id?: string | null; action: string; details?: Json; created_at?: string },
+        { id?: string; task_id?: string | null; assignment_id?: string | null; actor_id?: string | null; action?: string; details?: Json; created_at?: string }
+      >
       site_content: {
         Row: {
           data: Json
@@ -1001,6 +1092,15 @@ export type Database = {
         Returns: boolean
       }
       is_admin_or_editor: { Args: { _user_id: string }; Returns: boolean }
+      can_view_business_summary_data: { Args: Record<PropertyKey, never>; Returns: boolean }
+      planner_create_task: { Args: { task_payload: Json; assignment_payload: Json }; Returns: string }
+      planner_update_task: { Args: { target_task_id: string; task_payload: Json }; Returns: undefined }
+      planner_archive_task: { Args: { target_task_id: string }; Returns: undefined }
+      planner_refresh_deadline_notifications: { Args: Record<PropertyKey, never>; Returns: number }
+      planner_request_extension: { Args: { target_assignment_id: string; requested_deadline: string; request_reason: string }; Returns: string }
+      planner_review_extension: { Args: { target_request_id: string; review_decision: string; review_feedback?: string }; Returns: undefined }
+      planner_submit_work: { Args: { target_assignment_id: string; submission_notes?: string; evidence_paths?: string[] }; Returns: string }
+      planner_review_submission: { Args: { target_submission_id: string; review_decision: string; review_feedback?: string }; Returns: undefined }
       reject_user_account: {
         Args: { target_user_id: string }
         Returns: undefined

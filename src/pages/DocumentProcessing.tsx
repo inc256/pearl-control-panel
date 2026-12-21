@@ -473,29 +473,59 @@ export default function DocumentProcessing() {
       ]);
       await document.fonts.ready;
       const images = Array.from(previewContainerRef.current?.querySelectorAll("img") || []);
-      await Promise.all(images.map((image) => image.decode()));
+      await Promise.all(images.map(async (image) => {
+        if (image.complete) return;
+        await new Promise<void>((resolve) => {
+          image.addEventListener("load", () => resolve(), { once: true });
+          image.addEventListener("error", () => resolve(), { once: true });
+        });
+      }));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+      pdf.setProperties({
+        title: title.trim() || "Pearl Hijja and Umrah Services document",
+        subject: reference.trim() ? `Document reference: ${reference.trim()}` : "Pearl Hijja and Umrah Services document",
+        author: writerName.trim() || "Pearl Hijja and Umrah Services",
+        creator: "Pearl Hijja and Umrah Services Document Studio",
+      });
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = pdf.internal.pageSize.getHeight();
 
       for (const [index, page] of Array.from(pages).entries()) {
         const canvas = await html2canvas(page, {
           backgroundColor: "#ffffff",
-          scale: 2 / previewScale,
+          scale: 2,
           useCORS: true,
           logging: false,
+          width: 794,
+          height: 1123,
+          windowWidth: 794,
+          windowHeight: 1123,
           onclone: (clonedDocument) => {
             const clonedPage = clonedDocument.querySelector(`[data-page-index="${index}"]`);
-            clonedPage?.classList.remove("shadow-xl");
+            if (!(clonedPage instanceof HTMLElement)) return;
+            clonedPage.classList.remove("shadow-xl");
+            clonedPage.style.width = "794px";
+            clonedPage.style.height = "1123px";
+            const clonedArticle = clonedPage.querySelector("article");
+            if (clonedArticle instanceof HTMLElement) {
+              clonedArticle.style.transform = "none";
+              clonedArticle.style.width = "794px";
+              clonedArticle.style.height = "1123px";
+            }
           },
         });
         if (index > 0) pdf.addPage();
-        pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, pdfWidth, pdfHeight);
+        pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
       }
 
-      const fileName = (title.trim() || "document").replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "");
+      const fileName = (title.trim() || "document")
+        .replace(/[^\w.-]+/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^[-.]|[-.]$/g, "");
       pdf.save(`${fileName || "document"}.pdf`);
+      toast({ title: "PDF exported", description: `${pages.length} ${pages.length === 1 ? "page" : "pages"} saved successfully.` });
     } catch (error) {
       toast({
         title: "Unable to download PDF",
@@ -533,7 +563,11 @@ export default function DocumentProcessing() {
       >
         <PearlDocumentWatermark />
         <div className="relative z-10 flex h-full flex-col px-[68px] py-[58px]">
-          <PearlDocumentHeader />
+          {pageIndex === 0 ? (
+            <PearlDocumentHeader />
+          ) : (
+            <div aria-label="Document continuation" className="border-b-2 border-[#6b1d2b]" />
+          )}
 
           {pageIndex === 0 && (
             <>

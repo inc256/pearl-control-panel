@@ -17,6 +17,7 @@ const DocumentProcessing = lazy(() => import("@/pages/DocumentProcessing"));
 const LegalDocuments = lazy(() => import("@/pages/LegalDocuments"));
 const BrandIdentity = lazy(() => import("@/pages/BrandIdentity"));
 const GraphicsTemplates = lazy(() => import("@/pages/GraphicsTemplates"));
+const Planner = lazy(() => import("@/pages/Planner"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 
 import AuthLayout from "@/layouts/AuthLayout";
@@ -109,6 +110,10 @@ export const routeConfig: AppRouteConfig[] = [
   {
     path: "/document-processing",
     element: withProtectedRoute(<DocumentProcessing />),
+  },
+  {
+    path: "/planner",
+    element: withProtectedRoute(<Planner />),
   },
   {
     path: "/legal-documents",

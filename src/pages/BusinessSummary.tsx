@@ -9,7 +9,6 @@ import { calculateClientPackageTotal, resolveClientPaymentTotals, summarizePacka
 import StatCard from "@/components/ui/StatCard";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { DATA_CHANGED_EVENT, clearSessionCache, readSessionCache, writeSessionCache } from "@/lib/dataCache";
-import { useAuth } from "@/auth/useAuth";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from "recharts";
 import { 
   Users, 
@@ -25,7 +24,7 @@ import {
   AlertCircle
 } from "lucide-react";
 
-const SUMMARY_CACHE_KEY = "pearl:business-summary";
+const SUMMARY_CACHE_KEY = "pearl:business-summary:v2";
 const PACKAGE_CHART_COLORS = ["#5C0120", "#ffbd58", "#5c6eff", "#b56a84", "#7D2945", "#8A7B80"];
 
 interface ContributorBirthday {
@@ -214,9 +213,6 @@ export const normalizePackageName = (value: string | null | undefined) => {
 };
 
 export default function BusinessSummary() {
-  const { roles } = useAuth();
-  const canViewDetailedBusinessSummary = roles.some((role) => ["developer", "secretary", "admin", "business"].includes(role));
-
   useEffect(() => {
     document.title = "Business Summary — Pearl Admin";
   }, []);
@@ -812,7 +808,7 @@ export default function BusinessSummary() {
               <p className="text-xs text-[#6c6367] dark:text-muted-foreground">Client progress and payment completion</p>
             </div>
           </div>
-        <div className={`overview-kpi-grid ${canViewDetailedBusinessSummary ? "overview-kpi-grid--three" : ""}`}>
+        <div className="overview-kpi-grid overview-kpi-grid--three">
           <StatCard
             title="Total Clients"
             value={stats.clients}
@@ -842,21 +838,19 @@ export default function BusinessSummary() {
             renderDetail={renderFullyPaidDetail}
             viewButtonText="View"
           />
-          {canViewDetailedBusinessSummary && (
-            <StatCard
-              title="Contributions Balance"
-              value={stats.contributionsBalance}
-              icon={<Target className="h-5 w-5" />}
-              color="blue"
-              valuePrefix="UGX "
-              valueClass="text-[#5c0120]"
-              appearance="overview"
-              compact
-              className="border border-[#ebe6e8] bg-white shadow-[0_2px_8px_rgba(92,1,32,0.025)] dark:border-border dark:bg-card"
-              hint="Remaining"
-              showViewButton={false}
-            />
-          )}
+          <StatCard
+            title="Contributions Balance"
+            value={stats.contributionsBalance}
+            icon={<Target className="h-5 w-5" />}
+            color="blue"
+            valuePrefix="UGX "
+            valueClass="text-[#5c0120]"
+            appearance="overview"
+            compact
+            className="border border-[#ebe6e8] bg-white shadow-[0_2px_8px_rgba(92,1,32,0.025)] dark:border-border dark:bg-card"
+            hint="Remaining"
+            showViewButton={false}
+          />
         </div>
         </section>
 
@@ -1071,10 +1065,7 @@ export default function BusinessSummary() {
       </div>
       </section>
 
-      {canViewDetailedBusinessSummary && (
-        <>
-          {/* Financial Section */}
-          <section className="order-2">
+      <section className="order-2">
             <div className="overview-kpi-grid overview-kpi-grid--three">
               <StatCard
                 title="Total Income"
@@ -1141,14 +1132,9 @@ export default function BusinessSummary() {
                 viewButtonText="View"
               />
             </div>
-          </section>
-        </>
-      )}
+      </section>
 
-      {canViewDetailedBusinessSummary && (
-        <>
-          {/* Contributions Section */}
-          <section className="order-3">
+      <section className="order-3">
             <div className="overview-kpi-grid overview-kpi-grid--three">
               <StatCard
                 title="Contributions Total"
@@ -1190,13 +1176,9 @@ export default function BusinessSummary() {
                 className="border border-[#ebe6e8] bg-white shadow-[0_2px_8px_rgba(92,1,32,0.025)] dark:border-border dark:bg-card"
               />
             </div>
-          </section>
-        </>
-      )}
+      </section>
 
-      {canViewDetailedBusinessSummary && (
-        <>
-          <section className="order-5">
+      <section className="order-5">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
               <div className="flex items-center gap-3">
                 <span className="h-7 w-[3px] shrink-0 bg-[#5c0120]" />
@@ -1352,9 +1334,7 @@ export default function BusinessSummary() {
                 )}
               </CardContent>
             </Card>
-          </section>
-        </>
-      )}
+      </section>
 
       {selectedPackageName && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setSelectedPackageName(null)}>
