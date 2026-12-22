@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowLeft, Download, Eye, FileText, Loader2, Plus, Printer, Save, TextCursorInput, Trash2 } from "lucide-react";
 import { insertTextField } from "@/lib/documentFields";
+import { prepareDocumentPageClone } from "@/lib/documentExport";
 import { renderDocumentLines } from "@/lib/documentMarkdown";
 import { PearlDocumentFooter, PearlDocumentHeader, PearlDocumentWatermark } from "@/components/print/PearlDocumentBranding";
 import {
@@ -171,7 +172,11 @@ export default function DocumentProcessing() {
   const [mobilePanel, setMobilePanel] = useState<"edit" | "preview">("edit");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfExportProgress, setPdfExportProgress] = useState<{
+    phase: "preparing" | "rendering" | "finalizing";
+    completedPages: number;
+    totalPages: number;
+  } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const pageBodyRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -466,7 +471,7 @@ export default function DocumentProcessing() {
     }
 
     try {
-      setDownloadingPdf(true);
+      setPdfExportProgress({ phase: "preparing", completedPages: 0, totalPages: pages.length });
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
         import("html2canvas"),
         import("jspdf"),
@@ -493,33 +498,28 @@ export default function DocumentProcessing() {
       const pdfHeight = pdf.internal.pageSize.getHeight();
 
       for (const [index, page] of Array.from(pages).entries()) {
+        setPdfExportProgress({ phase: "rendering", completedPages: index, totalPages: pages.length });
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
         const canvas = await html2canvas(page, {
           backgroundColor: "#ffffff",
-          scale: 2,
+          scale: 1.5,
           useCORS: true,
           logging: false,
           width: 794,
           height: 1123,
           windowWidth: 794,
           windowHeight: 1123,
-          onclone: (clonedDocument) => {
-            const clonedPage = clonedDocument.querySelector(`[data-page-index="${index}"]`);
-            if (!(clonedPage instanceof HTMLElement)) return;
-            clonedPage.classList.remove("shadow-xl");
-            clonedPage.style.width = "794px";
-            clonedPage.style.height = "1123px";
-            const clonedArticle = clonedPage.querySelector("article");
-            if (clonedArticle instanceof HTMLElement) {
-              clonedArticle.style.transform = "none";
-              clonedArticle.style.width = "794px";
-              clonedArticle.style.height = "1123px";
-            }
-          },
+          onclone: (clonedDocument) => prepareDocumentPageClone(clonedDocument, index),
         });
         if (index > 0) pdf.addPage();
-        pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
+        pdf.addImage(canvas.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
+        canvas.width = 0;
+        canvas.height = 0;
+        setPdfExportProgress({ phase: "rendering", completedPages: index + 1, totalPages: pages.length });
       }
 
+      setPdfExportProgress({ phase: "finalizing", completedPages: pages.length, totalPages: pages.length });
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
       const fileName = (title.trim() || "document")
         .replace(/[^\w.-]+/g, "-")
         .replace(/-+/g, "-")
@@ -533,7 +533,7 @@ export default function DocumentProcessing() {
         variant: "destructive",
       });
     } finally {
-      setDownloadingPdf(false);
+      setPdfExportProgress(null);
     }
   };
 
@@ -584,6 +584,7 @@ export default function DocumentProcessing() {
             </>
           )}
           <div
+            data-document-page-body
             ref={(element) => { pageBodyRefs.current[pageIndex] = element; }}
             className={`${pageIndex === 0 ? "mt-4" : "mt-5"} min-h-0 overflow-hidden text-[15px] font-serif`}
             style={{ maxHeight: bodyLineCapacity * contentFontSize * lineSpacing, lineHeight: lineSpacing }}
@@ -648,6 +649,65 @@ export default function DocumentProcessing() {
           #a4-document-preview-signatures { break-inside: avoid; page-break-inside: avoid; }
         }
       `}</style>
+      {pdfExportProgress && (() => {
+        const progressPercent = pdfExportProgress.phase === "preparing"
+          ? 5
+          : pdfExportProgress.phase === "finalizing"
+            ? 96
+            : Math.min(92, 10 + Math.round((pdfExportProgress.completedPages / pdfExportProgress.totalPages) * 82));
+        const statusText = pdfExportProgress.phase === "preparing"
+          ? "Preparing your pages and loading fonts..."
+          : pdfExportProgress.phase === "finalizing"
+            ? "Finalizing your PDF..."
+            : pdfExportProgress.completedPages === pdfExportProgress.totalPages
+              ? "All pages rendered. Preparing your download..."
+              : `Rendering page ${pdfExportProgress.completedPages + 1} of ${pdfExportProgress.totalPages}`;
+
+        return (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pdf-export-title"
+            aria-describedby="pdf-export-status"
+            aria-busy="true"
+          >
+            <section className="w-full max-w-md overflow-hidden rounded-2xl border border-border/70 bg-card shadow-2xl">
+              <div
+                role="progressbar"
+                aria-label="PDF export progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercent}
+                className="h-1.5 bg-muted"
+              >
+                <div
+                  className="h-full bg-primary transition-[width] duration-500 ease-out"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <div className="p-6 sm:p-7">
+                <div className="flex items-start gap-4">
+                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-primary">Pearl document studio</p>
+                    <h2 id="pdf-export-title" className="mt-1 text-lg font-semibold">Exporting your PDF</h2>
+                    <p id="pdf-export-status" className="mt-1 text-sm text-muted-foreground" aria-live="polite">
+                      {statusText}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-6 flex items-center justify-between border-t border-border/70 pt-4 text-xs text-muted-foreground">
+                  <span>Please keep this page open.</span>
+                  <span>{pdfExportProgress.completedPages} of {pdfExportProgress.totalPages} pages complete</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
       {studioStep === "start" ? (
         <div className="mx-auto max-w-6xl space-y-4 sm:space-y-5">
           <section className="overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-card via-card to-primary/[0.04] shadow-sm">
@@ -760,9 +820,9 @@ export default function DocumentProcessing() {
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 {saving ? "Saving..." : "Save"}
               </Button>
-              <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" onClick={downloadPdf} disabled={downloadingPdf}>
-                {downloadingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                {downloadingPdf ? "Creating..." : "Export PDF"}
+              <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" onClick={downloadPdf} disabled={pdfExportProgress !== null}>
+                {pdfExportProgress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {pdfExportProgress ? "Creating..." : "Export PDF"}
               </Button>
               <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => window.print()}>
                 <Printer className="h-4 w-4" />Print

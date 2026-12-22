@@ -9,6 +9,7 @@ export default function HomeRedirect() {
 
   useEffect(() => {
     if (status === "loading") return;
+    if (window.location.pathname !== "/") return;
     if (!user) {
       navigate('/auth', { replace: true });
       return;

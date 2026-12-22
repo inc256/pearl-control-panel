@@ -19,7 +19,7 @@ export function calculatePageLineCapacity(availableHeight: number, lineHeight: n
     return null;
   }
 
-  return Math.max(1, Math.floor((availableHeight - lineHeight) / lineHeight));
+  return Math.max(1, Math.floor((availableHeight - 2 * lineHeight) / lineHeight));
 }
 
 export function paginateDocumentText(

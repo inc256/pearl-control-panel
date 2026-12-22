@@ -13,7 +13,7 @@ describe("document pagination measurements", () => {
   });
 
   it("calculates a finite page capacity from pixel measurements", () => {
-    expect(calculatePageLineCapacity(720, 24)).toBe(29);
+    expect(calculatePageLineCapacity(720, 24)).toBe(28);
     expect(calculatePageLineCapacity(Number.NaN, 24)).toBeNull();
   });
 
